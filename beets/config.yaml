@@ -1,0 +1,7 @@
+directory: ~/Music/Beets
+library: ~/Music/Beets/data/library.db
+
+import:
+    move: yes
+    write: yes
+    timid: yes
