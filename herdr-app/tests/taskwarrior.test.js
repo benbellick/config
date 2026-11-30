@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createTaskwarrior, taskColumn, hasUnknownStage, visibleTasks } from "../mods/taskwarrior-board/taskwarrior.js";
+import { parseSessionLinks } from "../mods/taskwarrior-board/sessions.js";
 
 const uuid = "b0e1def6-69fa-48f5-918d-025242cd8499";
 
@@ -90,6 +91,26 @@ test("real Taskwarrior round-trip uses an isolated database", async () => {
     assert.equal(task.stage, "doing");
     assert.equal(task.session, "existing-session");
     assert.equal(task.annotations[0].description, "Keep this annotation");
+    const session = { agent: "pi", id: "first-session", file: '/tmp/saved "conversation" \\ path.jsonl', cwd: "/tmp", machine: null, name: 'Board "implementation" \\ path' };
+    await assert.rejects(api.linkSession(task.uuid, session), /left unchanged/);
+    assert.equal((await api.list())[0].session, "existing-session");
+    await exec("task", ["rc.confirmation=off", task.uuid, "modify", "session:"]);
+    await api.linkSession(task.uuid, session);
+    assert.deepEqual(parseSessionLinks((await api.list())[0].session), [session]);
+    const second = { ...session, id: "second-session", name: "Investigation" };
+    await api.linkSession(task.uuid, second);
+    await api.linkSession(task.uuid, { ...session, name: "Renamed session" });
+    [task] = await api.list();
+    assert.equal(parseSessionLinks(task.session).length, 2);
+    assert.equal(task.stage, "doing");
+    assert.equal(task.description, "Renamed");
+    assert.equal(task.notes, fields.notes);
+    assert.equal(task.annotations[0].description, "Keep this annotation");
+    await api.unlinkSession(task.uuid, session);
+    assert.deepEqual(parseSessionLinks((await api.list())[0].session), [second]);
+    await api.unlinkSession(task.uuid, second);
+    [task] = await api.list();
+    assert.equal(task.session, undefined);
     await api.move(task, "review");
     [task] = await api.list();
     assert.equal(task.stage, "review");

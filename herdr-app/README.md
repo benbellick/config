@@ -30,13 +30,28 @@ Unrecognized stages stay visible in Todo with a warning. Waiting tasks stay visi
 
 Moving a completed task back to another column reopens it. Boards use the existing `kanban` custom field. Tasks without a board appear under **All**.
 
+## Linked Pi sessions
+
+Open a saved task and scroll to **Sessions**. Links save separately from task text edits.
+
+- Enter an optional session label, then click a **Link …** button for a running local Pi conversation.
+- Use **Link saved Pi session…** to choose its `.jsonl` history file. In the macOS picker, Cmd+Shift+G lets you enter a hidden session folder.
+- **Open** focuses a linked live conversation. **Resume** opens its saved history in a new local terminal tab. It does not send a new prompt.
+- **Unlink** removes only the reference. The conversation file stays on disk.
+
+The Pi extension at `../ai/pi/extensions/herdr-session-link.ts` publishes the conversation ID and process ID as a Herdr terminal label. It follows Pi session changes and clears the label on shutdown. Run `/reload` once in Pi sessions that were already open when the extension was installed. Sessions outside Herdr and non-interactive Pi runs do not publish labels.
+
+References live in the task's existing `session` string UDA as a versioned JSON list. Each reference holds the agent, conversation ID, absolute file path, working directory, display name, and a null machine for this computer. Multiple tasks can reference the same conversation. Existing incompatible `session` values remain unchanged and show a warning.
+
+This version supports local Pi conversations. Resume checks the saved file's header and working directory before opening it. If the history was moved or deleted, relink the correct file. Links do not copy conversations, create spaces per task, or send task changes into Pi automatically.
+
 ## Files
 
 The `mods/taskwarrior-board/` and `mods/board-navigation/` folders, `keys.json`, and custom layout files are linked into `~/.config/herdr-app/`. `../setup.sh` recreates those links without replacing existing paths. Herdr's generated files and runtime state remain outside this repository.
 
 If an edit through a symlink does not hot-reload, switch to another layout and back.
 
-The mod expects `kanban`, `stage`, and `notes` string UDAs, already defined in this repository's `.taskrc`.
+The mod expects `kanban`, `stage`, `notes`, and `session` string UDAs, already defined in this repository's `.taskrc`.
 
 ## Checks
 
@@ -46,4 +61,4 @@ npm test
 herdr-app check ~/.config/herdr-app/mods/taskwarrior-board
 ```
 
-Tests exercise the adapter against an isolated temporary Taskwarrior database. They do not write to your real tasks. Node and Taskwarrior must be installed; there are no npm dependencies. Herdr itself runs the mod without Node.
+Tests exercise the adapter against an isolated temporary Taskwarrior database, the Pi lifecycle hook, and session opening with stubbed Herdr commands. They do not write to your real tasks or start Pi processes. Node and Taskwarrior must be installed; there are no npm dependencies. Herdr runs the board JavaScript itself and uses a small Node helper to read only the saved session header.

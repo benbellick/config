@@ -1,3 +1,5 @@
+import { parseSessionLinks, serializeSessionLinks, sameSession, validateSession } from "./sessions.js";
+
 export const columns = [
   { id: "todo", title: "Todo" },
   { id: "doing", title: "Doing" },
@@ -42,7 +44,24 @@ export function createTaskwarrior(exec) {
     return result.stdout;
   }
 
+  async function updateSessions(uuid, update) {
+    validateUuid(uuid);
+    const tasks = JSON.parse(await command([uuid, "export"]));
+    const task = tasks.find(task => task.uuid === uuid);
+    if (!task || !["pending", "waiting", "completed"].includes(task.status)) throw new Error("This task is no longer available. Refresh the board.");
+    const value = serializeSessionLinks(update(parseSessionLinks(task.session)));
+    if (value !== (task.session ?? "")) await command([uuid, "modify", attribute("session", value)]);
+  }
+
   return {
+    async linkSession(uuid, session) {
+      validateSession(session);
+      await updateSessions(uuid, current => [...current.filter(link => !sameSession(link, session)), session]);
+    },
+    async unlinkSession(uuid, session) {
+      validateSession(session);
+      await updateSessions(uuid, current => current.filter(link => !sameSession(link, session)));
+    },
     async list() {
       const tasks = JSON.parse(await command(["rc.json.array=on", "export"]));
       if (!Array.isArray(tasks) || tasks.some(task => !uuidPattern.test(task.uuid) || typeof task.description !== "string")) {

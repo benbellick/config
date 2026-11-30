@@ -1,11 +1,13 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { exec, checking, theme, settings, window as appWindow, nextCommand } from "herdr";
+import { exec, checking, theme, settings, window as appWindow, nextCommand, appHome, terminals, spaces, run, pickFiles } from "herdr";
 import { columns, taskColumn, hasUnknownStage, visibleTasks, createTaskwarrior } from "./taskwarrior.js";
+import { linkedSessionState, terminalSession, findSessionTerminal, sameSession, createSessionOpener } from "./sessions.js";
 
 export default class TaskwarriorBoard extends View {
   init(_props, cx) {
     this.api = createTaskwarrior(exec);
+    this.openLinkedSession = createSessionOpener({ exec, run, getTerminals: terminals, getSpaces: spaces, readSession: file => this.readSession(file) });
     this.tasks = [];
     this.board = "";
     this.query = "";
@@ -60,7 +62,7 @@ export default class TaskwarriorBoard extends View {
     this.closeEditor();
     const values = task ?? { description: "", project: "", kanban: this.board, notes: "" };
     const inputs = {};
-    for (const field of ["description", "project", "kanban", "notes"]) {
+    for (const field of ["description", "project", "kanban", "notes", "sessionName"]) {
       const State = field === "notes" ? TextareaState : InputState;
       inputs[field] = State.new({ value: values[field] ?? "" });
     }
@@ -97,6 +99,87 @@ export default class TaskwarriorBoard extends View {
     this.mutate(cx, () => this.api.save(editor.uuid, fields, editor.original), true);
   }
 
+  async readSession(file) {
+    const result = await exec("node", [`${appHome()}/mods/taskwarrior-board/read-session.mjs`, file], { timeout: 5000 });
+    if (result.code !== 0) throw new Error(result.stderr.trim() || "Could not read the saved Pi session.");
+    return JSON.parse(result.stdout);
+  }
+
+  linkSession(cx, session) {
+    const uuid = this.editor.uuid;
+    const { terminal, pid, ...reference } = session;
+    reference.name = this.editor.inputs.sessionName.value().trim() || reference.name;
+    this.mutate(cx, () => this.api.linkSession(uuid, reference));
+  }
+
+  linkSavedSession(cx) {
+    if (this.saving || this.loading) return;
+    const editor = this.editor;
+    this.saving = true;
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const files = await pickFiles({ prompt: "Link Pi session", multiple: false });
+        if (!files?.length) return;
+        const session = await this.readSession(files[0]);
+        session.name = editor.inputs.sessionName.value().trim() || session.name;
+        await this.api.linkSession(editor.uuid, session);
+        this.tasks = await this.api.list();
+        this.error = "";
+      } catch (error) {
+        this.error = `Could not link the session. ${error.message}`;
+      } finally {
+        this.saving = false;
+        cx.notify();
+      }
+    });
+  }
+
+  openSession(cx, session) {
+    if (this.openingSession) return;
+    this.openingSession = true;
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        await this.openLinkedSession(session);
+        this.error = "";
+      } catch (error) {
+        this.error = `Could not open the session. ${error.message}`;
+      } finally {
+        this.openingSession = false;
+        cx.notify();
+      }
+    });
+  }
+
+  renderSessions(task, field, busy) {
+    const t = theme();
+    const { sessions, error } = linkedSessionState(task);
+    const liveTerminals = terminals();
+    const available = liveTerminals.map(terminalSession).filter(Boolean)
+      .filter(session => !sessions.some(link => sameSession(link, session)));
+    return v_flex().gap(10)
+      .child(div().text_size(14).font_semibold().child("Sessions"))
+      .child(div().text_size(11).text_color(t.muted).child("Links save separately from task edits. Unlink keeps the conversation."))
+      .when(Boolean(error), el => el.child(div().text_size(11).text_color(t.blocked).child(error)))
+      .children(sessions.map(session => {
+        const running = Boolean(findSessionTerminal(session, liveTerminals));
+        return v_flex().id(`session-${session.id}`).gap(6).p(10).rounded(6).border_1().border_color(t.border)
+          .child(div().text_size(12).font_medium().child(session.name))
+          .child(div().text_size(10).text_color(t.dim).child(`Pi · ${session.id.slice(0, 8)} · ${running ? "Running" : "Saved"}`))
+          .child(h_flex().gap(6)
+            .child(this.button(`open-session-${session.id}`, running ? "Open" : "Resume", cx => this.openSession(cx, session), true, busy))
+            .child(this.button(`unlink-session-${session.id}`, "Unlink", cx => this.mutate(cx, () => this.api.unlinkSession(task.uuid, session)), false, busy)));
+      }))
+      .when(!error, el => el
+        .when(!sessions.length, el => el.child(div().text_size(11).text_color(t.dim).child("No linked sessions.")))
+        .child(field("sessionName", "Session label · optional"))
+        .children(available.map(session => this.button(`link-session-${session.terminal}`, `Link ${session.name} · ${session.terminal}`,
+          cx => this.linkSession(cx, session), false, busy)))
+        .when(!available.length, el => el.child(div().text_size(11).text_color(t.muted).child("No unlinked Pi sessions detected. Run /reload in an existing Herdr Pi terminal to enable tracking.")))
+        .child(this.button("link-saved-session", "Link saved Pi session…", cx => this.linkSavedSession(cx), false, busy)));
+  }
+
   button(id, title, action, selected = false, disabled = false) {
     const t = theme();
     return h_flex().id(id).h(30).flex_none().px(10).items_center().rounded(6)
@@ -110,7 +193,8 @@ export default class TaskwarriorBoard extends View {
   card(task) {
     const t = theme();
     const selected = this.editor?.uuid === task.uuid;
-    const labels = [task.project, task.kanban && `Board · ${task.kanban}`, task.priority && `Priority ${task.priority}`].filter(Boolean);
+    const sessionCount = linkedSessionState(task).sessions.length;
+    const labels = [task.project, task.kanban && `Board · ${task.kanban}`, task.priority && `Priority ${task.priority}`, sessionCount && `${sessionCount} session${sessionCount === 1 ? "" : "s"}`].filter(Boolean);
     return v_flex().id(`task-${task.uuid}`).w_full().flex_none().p(12).gap(8).rounded(8)
       .border_1().border_color(selected ? t.accent : t.border).bg(selected ? t.selected : t.background)
       .cursor_pointer().hover(style => style.bg(t.hover))
@@ -129,7 +213,7 @@ export default class TaskwarriorBoard extends View {
     const t = theme();
     const editor = this.editor;
     const task = this.tasks.find(task => task.uuid === editor.uuid);
-    const busy = this.saving || this.loading;
+    const busy = this.saving || this.loading || this.openingSession;
     const field = (name, label) => v_flex().gap(6)
       .child(div().text_size(11).text_color(t.muted).child(label))
       .child((name === "notes" ? Textarea.new(editor.inputs[name]).h(120) : Input.new(editor.inputs[name]).h(34))
@@ -145,6 +229,7 @@ export default class TaskwarriorBoard extends View {
       .child(field("notes", "Notes"))
       .child(this.button("save-task", this.saving ? "Saving…" : "Save", cx => this.save(cx), true, busy))
       .when(Boolean(task), el => el
+        .child(this.renderSessions(task, field, busy))
         .child(div().text_size(11).text_color(t.muted).child("Move to · saves the column separately"))
         .children(columns.map(column => this.button(`move-${column.id}`, column.title,
           cx => this.mutate(cx, () => this.api.move(task, column.id)), taskColumn(task) === column.id,
