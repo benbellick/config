@@ -1,0 +1,32 @@
+{
+  "id": "root",
+  "type": "column",
+  "titlebar": "none",
+  "traffic_lights": [
+    12,
+    16
+  ],
+  "background": "canvas",
+  "preview": "layouts/taskwarrior-board.svg",
+  "resizable": false,
+  "children": [
+    {
+      "id": "view-navigation",
+      "type": "block",
+      "size": {
+        "px": 46
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "board-navigation"
+      }
+    },
+    {
+      "id": "board-body",
+      "type": "block",
+      "content": {
+        "mod": "taskwarrior-board"
+      }
+    }
+  ]
+}

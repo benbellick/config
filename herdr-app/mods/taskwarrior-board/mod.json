@@ -1,0 +1,18 @@
+{
+  "place": "none",
+  "palette": [
+    {
+      "title": "Taskwarrior board",
+      "command": "layout.switch",
+      "args": {
+        "name": "taskwarrior-board"
+      },
+      "words": "local tickets kanban tasks"
+    },
+    {
+      "title": "New Taskwarrior task",
+      "command": "taskwarrior-board.new",
+      "words": "local ticket create"
+    }
+  ]
+}
