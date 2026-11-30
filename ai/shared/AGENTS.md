@@ -61,6 +61,8 @@ Comments which serve as docstrings are excellent. On the other hand, comments on
 - Never use the pattern `**Term**: description` in bullet lists
 - Avoid writing new sentences in the pattern `<some sentence>: <another sentence>.` Use two separate sentences instead. Preserve existing style when editing nearby text unless the user asks to rewrite it.
 - Write naturally, with inline links where helpful
+- Prefer the general style of [ASD-STE100 Simplified Technical English](https://en.wikipedia.org/wiki/Simplified_Technical_English). Use short sentences, simple words, active voice, and consistent terms.
+- Avoid the contrastive phrasing pattern "X, not Y" (for example, "guidance, not enforcement"). State the point directly instead.
 - Keep list items clear and readable
 
 ## Planning and Execution
