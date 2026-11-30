@@ -13,3 +13,5 @@ keybind = super+shift+j=text:\x1b[99;4u
 
 
 theme = 3024 Day
+
+font-codepoint-map = U+3400-U+4DBF,U+4E00-U+9FFF,U+3000-U+303F,U+FF00-U+FFEF=PingFang SC
