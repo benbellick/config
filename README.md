@@ -15,6 +15,20 @@ The setup script links the tracked application configuration into the locations
 expected by macOS and Linux. Existing files and symlinks are left untouched, so
 managed workspace configuration is not overwritten.
 
+## Tests
+
+GitHub Actions runs the Pi extension and Herdr integration tests on pull requests and pushes to `main`. CI uses Node 24, Pi 1.7.0, and Taskwarrior. Update the pinned Pi version in `.github/workflows/tests.yml` when upgrading the runtime these extensions target.
+
+To run the checks locally with that Pi version and Taskwarrior installed:
+
+```sh
+npm ci --prefix ai/pi/extensions
+node --test ai/pi/tests/*.test.mjs
+npm test --prefix herdr-app
+```
+
+Tests use temporary session histories and Taskwarrior databases. They do not need API credentials or a running Herdr app.
+
 ## Emacs packages
 
 Packages are declared in `.emacs` using `use-package` with `:straight t` or a
