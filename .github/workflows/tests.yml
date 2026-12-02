@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Config tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ai/pi/extensions/package-lock.json
+      - name: Install Pi test runtime
+        run: npm install --global @earendil-works/pi-coding-agent@1.7.0
+      - name: Install extension dependencies
+        run: npm ci --prefix ai/pi/extensions
+      - name: Install Taskwarrior
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends taskwarrior
+      - name: Test Pi extensions
+        run: node --test ai/pi/tests/*.test.mjs
+      - name: Test Herdr integration
+        run: npm test --prefix herdr-app
