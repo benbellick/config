@@ -17,6 +17,14 @@ Annotations are shown in the task editor. Other fields remain in Taskwarrior and
 
 The board refreshes after writes and every ten seconds while Herdr is visible. **Refresh** loads CLI changes immediately. Errors keep the last loaded cards visible.
 
+## Attention shortcut
+
+Press **Cmd+Shift+A** in either custom layout to focus the most recently changed open agent whose status is blocked or done. Working and idle agents are skipped. It uses Herdr's live agent list across local and remote spaces, preserves the terminal address, and leaves the sidebar's sort order unchanged.
+
+From the board, the shortcut first switches to **Terminals**, then focuses the agent's space, tab, and pane. Herdr marks a finished agent as seen when you look at it. A blocked agent can remain the newest target until its status changes. If no agent needs attention, a notification appears and the view stays unchanged.
+
+The shortcut is handled by the shared `board-navigation` mod. It works in `taskwarrior-board` and `taskwarrior-terminals` while that mod is shown.
+
 ## Columns
 
 | Column | Taskwarrior fields |

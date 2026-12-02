@@ -1,8 +1,30 @@
 import { View } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { theme, run, shared, window } from "herdr";
+import { agents, checking, nextCommand, notify, theme, run, shared, window } from "herdr";
+import { latestAttentionAgent } from "./attention.js";
 
 export default class BoardNavigation extends View {
+  init(_props, cx) {
+    if (checking()) return;
+    cx.spawn(async () => {
+      for (;;) {
+        if (await nextCommand() === "attention") this.focusAttention();
+      }
+    });
+  }
+
+  focusAttention() {
+    const agent = latestAttentionAgent(agents());
+    if (!agent) {
+      notify({ title: "No agents need attention" });
+      return;
+    }
+    if (shared("layout") === "taskwarrior-board") {
+      run("layout.switch", { name: "taskwarrior-terminals" });
+    }
+    run("agent.focus", { terminal: agent.address });
+  }
+
   render() {
     const t = theme();
     const activeLayout = shared("layout");
