@@ -2,9 +2,11 @@ import { View } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, checking, nextCommand, notify, theme, run, shared, window } from "herdr";
 import { latestAttentionAgent } from "./attention.js";
+import { watchForkRequests } from "./fork/watcher.js";
 
 export default class BoardNavigation extends View {
   init(_props, cx) {
+    this.forkRequests = new Set();
     if (checking()) return;
     cx.spawn(async () => {
       for (;;) {
@@ -25,7 +27,8 @@ export default class BoardNavigation extends View {
     run("agent.focus", { terminal: agent.address });
   }
 
-  render() {
+  render(cx) {
+    watchForkRequests(this.forkRequests, cx);
     const t = theme();
     const activeLayout = shared("layout");
     const tabs = [

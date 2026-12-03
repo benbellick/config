@@ -25,6 +25,16 @@ From the board, the shortcut first switches to **Terminals**, then focuses the a
 
 The shortcut is handled by the shared `board-navigation` mod. It works in `taskwarrior-board` and `taskwarrior-terminals` while that mod is shown.
 
+## Fork a Pi conversation
+
+In an interactive Pi session, run `/reload` once, then `/herdr-fork`. A new pane opens to its right on the same machine and in the same working directory. The original conversation stays open. The new pane has its own saved history and waits for your prompt. Both panes share working files.
+
+The Pi extension snapshots the active conversation branch, then publishes a short-lived request through its existing `hc` terminal label. The `board-navigation` bridge handles it while either custom layout is open. For a workspace session, the Mac splits that workspace's source pane and starts `pi --session <snapshot>` there through its login shell. It does not read the remote transcript onto the Mac or send a prompt automatically.
+
+The bridge verifies the source pane, machine, foreground process, and both session headers. An atomic claim beside the new history prevents duplicate launches after a view reload or from another connected screen. Expired requests are ignored. Failed or unconfirmed launches are never retried automatically. Check existing panes before retrying; the saved copy remains available in Pi's `/resume` picker.
+
+The source machine needs the updated Pi extension and `mods/board-navigation/fork/protocol.js`. Existing remote Pi sessions need `/reload` too. This supports Herdr-managed macOS and Linux terminals with a POSIX login shell. Wait for Pi to finish and clear queued prompts first. Plain SSH sessions outside Herdr's terminal management are unsupported.
+
 ## Columns
 
 | Column | Taskwarrior fields |
@@ -67,6 +77,7 @@ The mod expects `kanban`, `stage`, `notes`, and `session` string UDAs, already d
 cd ~/config/herdr-app
 npm test
 herdr-app check ~/.config/herdr-app/mods/taskwarrior-board
+herdr-app check ~/.config/herdr-app/mods/board-navigation
 ```
 
-Tests exercise the adapter against an isolated temporary Taskwarrior database, the Pi lifecycle hook, and session opening with stubbed Herdr commands. They do not write to your real tasks or start Pi processes. Node and Taskwarrior must be installed; there are no npm dependencies. Herdr runs the board JavaScript itself and uses a small Node helper to read only the saved session header.
+Tests exercise the adapter against an isolated temporary Taskwarrior database, the Pi lifecycle hook, and session opening with stubbed Herdr commands. Fork tests cover exact local and workspace routing, process replacement, atomic claims, and duplicate requests without starting agents. They do not write to your real tasks or start Pi processes. Node and Taskwarrior must be installed; there are no npm dependencies. Herdr runs the board JavaScript itself and uses a small Node helper to read only the saved session header.
