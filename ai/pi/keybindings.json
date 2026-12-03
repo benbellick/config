@@ -2,6 +2,11 @@
   "tui.editor.cursorUp": ["up", "ctrl+p"],
   "tui.editor.cursorDown": ["down", "ctrl+n"],
 
+  "tui.altScreen.pageDown": ["pageDown", "alt+j"],
+  "tui.altScreen.pageUp": ["pageUp", "alt+k"],
+  "tui.altScreen.bottom": ["ctrl+end", "alt+shift+j"],
+  "tui.altScreen.top": ["ctrl+home", "alt+shift+k"],
+
   "app.model.cycleForward": ["alt+m"],
   "app.model.cycleBackward": ["shift+alt+m"]
 }
