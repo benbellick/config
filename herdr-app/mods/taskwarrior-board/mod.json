@@ -2,12 +2,12 @@
   "place": "none",
   "palette": [
     {
-      "title": "Taskwarrior board",
+      "title": "Taskwarrior task list",
       "command": "layout.switch",
       "args": {
         "name": "taskwarrior-board"
       },
-      "words": "local tickets kanban tasks"
+      "words": "local tickets todo tasks priority list"
     },
     {
       "title": "New Taskwarrior task",

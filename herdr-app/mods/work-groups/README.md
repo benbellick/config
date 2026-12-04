@@ -4,7 +4,7 @@ An optional `work-groups-preview` layout for organizing live sessions across mac
 
 ## Try it
 
-Run `bash setup.sh` from the config repository to link the preview mod and layout. Switch to **Work groups preview** through the command palette. Click **Exit preview** or the top **Terminals** button to return to the existing layout.
+Run `bash setup.sh` from the config repository to link the preview mod and layout. The **Terminals** tab opens this view. **Cmd+Shift+T** toggles between this view and **Tasks**. You can also select **Work groups preview** through the command palette. Click **Exit preview** to return to the original space/machine layout.
 
 - **General Config** and **General DataDog Questions** start as direct top-level sessions. They share a bordered **General** section and have no collapsible group or nested tabs. Their placement can still be changed.
 - Other sessions default to their Git repo. Clones and worktrees with the same origin share a group across machines and native spaces. Sessions in different repos get separate groups even when they share a native space.

@@ -1,3 +1,10 @@
 {
-  "place": "none"
+  "place": "none",
+  "palette": [
+    {
+      "title": "Toggle tasks and terminals",
+      "command": "board-navigation.toggle-view",
+      "words": "todo list work groups"
+    }
+  ]
 }

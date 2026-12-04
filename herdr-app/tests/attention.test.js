@@ -20,8 +20,24 @@ function fixture({ agents = [], layout = "taskwarrior-terminals", checking = fal
     nextCommand: () => commands.length ? Promise.resolve(commands.shift()) : new Promise(() => {}),
     run: (command, args) => calls.push([command, JSON.parse(JSON.stringify(args))]),
     notify: notification => notifications.push(notification.title),
+    h_flex: element,
+    theme: () => ({}),
+    window: () => ({ platform: "linux" }),
+    watchForkRequests() {},
   });
   return { navigation: new Navigation(), calls, notifications };
+}
+
+function element() {
+  const node = { children: [], properties: {}, handlers: {} };
+  const proxy = new Proxy({}, { get(_target, name) {
+    if (name === "node") return node;
+    if (name === "child") return child => { node.children.push(child); return proxy; };
+    if (name === "children") return children => { node.children.push(...children); return proxy; };
+    if (name === "when") return (condition, callback) => condition ? callback(proxy) : proxy;
+    return (...args) => { (name.startsWith("on_") ? node.handlers : node.properties)[name] = args; return proxy; };
+  } });
+  return proxy;
 }
 
 const agent = (address, status, seq) => ({ address, status, seq });
@@ -46,14 +62,14 @@ test("equal sequence numbers retain model order and a focused blocked agent rema
   assert.equal(latestAttentionAgent([first, agent("t2", "done", 10)]), first);
 });
 
-test("the board switches to Terminals before focusing the exact remote agent address", () => {
+test("Tasks switches to work-group Terminals before focusing the exact remote agent address", () => {
   const { navigation, calls, notifications } = fixture({
     layout: "taskwarrior-board",
     agents: [agent("t1", "blocked", 10), agent("workspace-benbellick/t1", "done", 20)],
   });
   navigation.focusAttention();
   assert.deepEqual(calls, [
-    ["layout.switch", { name: "taskwarrior-terminals" }],
+    ["layout.switch", { name: "work-groups-preview" }],
     ["agent.focus", { terminal: "workspace-benbellick/t1" }],
   ]);
   assert.deepEqual(notifications, []);
@@ -84,13 +100,40 @@ test("the shown navigation listens for attention commands and checks start no li
   fixture({ checking: true }).navigation.init({}, { spawn: () => assert.fail("Started a listener during check") });
 });
 
-test("the shortcut reaches the shared navigation in both custom layouts without a terminal override", async () => {
+test("the toggle switches Tasks back to work groups and both terminal layouts into Tasks", () => {
+  for (const layout of ["taskwarrior-board", "work-groups-preview", "taskwarrior-terminals"]) {
+    const { navigation, calls } = fixture({ layout });
+    navigation.toggleView();
+    assert.deepEqual(calls, [["layout.switch", { name: layout === "taskwarrior-board" ? "work-groups-preview" : "taskwarrior-board" }]]);
+  }
+});
+
+test("the Terminals tab opens work groups even from the selected legacy terminal view", () => {
+  for (const layout of ["taskwarrior-board", "taskwarrior-terminals", "work-groups-preview"]) {
+    const { navigation, calls } = fixture({ layout });
+    const tabs = navigation.render({}).node.children;
+    tabs[0].node.handlers.on_click[0]();
+    assert.deepEqual(calls, layout === "work-groups-preview" ? [] : [["layout.switch", { name: "work-groups-preview" }]]);
+  }
+});
+
+test("the shown navigation receives toggle commands", async () => {
+  const { navigation, calls } = fixture({ layout: "taskwarrior-board", commands: ["toggle-view"] });
+  navigation.init({}, { spawn: callback => callback() });
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [["layout.switch", { name: "work-groups-preview" }]]);
+});
+
+test("the shortcuts reach shared navigation in all three layouts without terminal overrides", async () => {
   const keys = JSON.parse(await readFile(new URL("../keys.json", import.meta.url), "utf8"));
   assert.equal(keys.global["cmd-shift-a"], "board-navigation.attention");
-  for (const layout of ["taskwarrior-board", "taskwarrior-terminals"]) {
+  assert.equal(keys.global["cmd-shift-t"], "board-navigation.toggle-view");
+  for (const layout of ["taskwarrior-board", "taskwarrior-terminals", "work-groups-preview"]) {
     assert.equal(keys[`layout:${layout}`]?.["cmd-shift-a"], undefined);
+    assert.equal(keys[`layout:${layout}`]?.["cmd-shift-t"], undefined);
     const source = await readFile(new URL(`../layouts/${layout}.json`, import.meta.url), "utf8");
     assert.match(source, /"mod": "board-navigation"/);
   }
   assert.equal(keys.terminal?.["cmd-shift-a"], undefined);
+  assert.equal(keys.terminal?.["cmd-shift-t"], undefined);
 });
