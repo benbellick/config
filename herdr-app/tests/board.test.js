@@ -11,7 +11,7 @@ const nativeStubs = moduleUrl(`
     const tree = { kind, properties: {}, handlers: {}, children: [] };
     const proxy = new Proxy({}, { get(_target, name) {
       if (name === "tree") return tree;
-      if (name === "child") return child => { tree.children.push(child); return proxy; };
+      if (name === "child" || name === "content") return child => { tree.children.push(child); return proxy; };
       if (name === "children") return children => { tree.children.push(...children); return proxy; };
       if (name === "when") return (condition, callback) => condition ? callback(proxy) : proxy;
       return (...args) => { (name.startsWith("on_") ? tree.handlers : tree.properties)[name] = args; return proxy; };
@@ -20,11 +20,14 @@ const nativeStubs = moduleUrl(`
   }
   function inputState(options) {
     return { text: options.value ?? "", focused: false, released: false,
-      value() { return this.text; }, on() {}, focus() { this.focused = true; }, release() { this.released = true; } };
+      value() { return this.text; }, set_value(value) { this.text = value; }, on() {}, focus() { this.focused = true; }, release() { this.released = true; } };
   }
   export const div = () => element("div"), h_flex = () => element("row"), v_flex = () => element("column");
   export const InputState = { new: inputState }, TextareaState = { new: inputState };
   export const Input = { new: () => element("Input") }, Textarea = { new: () => element("Textarea") };
+  export const Select = { new: id => element("Select").id(id) };
+  export const Popup = { new: (id, trigger) => element("Popup").id(id).child(trigger) };
+  export const ScrollHandle = { new: () => ({ scroll_to_item() {}, release() {} }) };
   export const checking = () => true, theme = () => ({}), settings = () => ({ zoom: 1 });
   export const terminals = () => [], spaces = () => [], appHome = () => "/unused";
   export const window = () => null;
@@ -44,7 +47,7 @@ const task = { uuid: "b0e1def6-69fa-48f5-918d-025242cd8499", description: "Board
 function fixture() {
   const jobs = [];
   const writes = [];
-  const cx = { notify() {}, stop_propagation() {}, focus_handle: () => ({ focus() {} }), spawn: callback => jobs.push(callback(cx)) };
+  const cx = { notify() {}, stop_propagation() {}, focus_handle: () => ({ released: false, focus() {}, release() { this.released = true; } }), spawn: callback => jobs.push(callback(cx)) };
   const board = new TaskwarriorBoard();
   board.init({}, cx);
   board.tasks = [{ ...task }];
@@ -237,6 +240,111 @@ test("status controls change only status and preserve an unsaved field draft", a
   assert.deepEqual(writes, [["status", task.uuid, "doing"]]);
   assert.equal(board.tasks[0].description, task.description);
   assert.equal(board.editor.inputs.description.value(), "Unsaved title");
+});
+
+test("projects are deduplicated and sorted across lists and completed tasks, including the current draft", () => {
+  const { board, cx } = fixture();
+  board.tasks = [{ ...task, project: "zebra" }, { ...task, project: "alpha", status: "completed" },
+    { ...task, project: "zebra", kanban: "other" }, { ...task, project: "nested.child" }];
+  board.board = "work";
+  board.query = "no matches";
+  board.edit({ ...task, project: "retained" }, cx, true);
+  assert.deepEqual(board.projectOptions().map(option => option.value), ["", "alpha", "nested.child", "retained", "zebra", null]);
+  board.edit(task, cx);
+  assert.equal(byId(board.renderEditor(), "project-select"), undefined);
+});
+
+test("choosing a project or No project updates only the draft until Save", async () => {
+  const { board, cx, writes, settle } = fixture();
+  board.tasks.push({ ...task, uuid: "other", project: "config" });
+  board.edit(task, cx, true);
+  click(board.renderEditor(), "project-trigger", cx);
+  assert.equal(board.editor.projectOpen, true);
+  click(board.renderEditor(), "project-option-1", cx);
+  assert.equal(board.editor.inputs.project.value(), "config");
+  assert.equal(board.editor.projectOpen, false);
+  assert.deepEqual(writes, []);
+  click(board.renderEditor(), "cancel-edit", cx);
+  assert.equal(board.editor.original.project, undefined);
+  click(board.renderEditor(), "edit-task", cx);
+  board.chooseProject({ value: "config" }, cx);
+  board.chooseProject({ value: "" }, cx);
+  const saved = [];
+  board.api.save = async (...args) => saved.push(args);
+  click(board.renderEditor(), "save-task", cx);
+  await settle();
+  assert.equal(saved[0][1].project, "");
+  assert.equal("newProject" in saved[0][1], false);
+});
+
+test("new projects require a name, trim whitespace, and are saved with the new task", async () => {
+  const { board, cx, writes, settle } = fixture();
+  board.edit(null, cx);
+  board.editor.inputs.description.set_value("New task");
+  click(board.renderEditor(), "project-trigger", cx);
+  click(board.renderEditor(), "project-option-1", cx);
+  assert.equal(board.editor.addingProject, true);
+  assert.equal(board.editor.inputs.newProject.focused, true);
+  const saved = [];
+  board.api.save = async (...args) => saved.push(args);
+  board.editor.inputs.newProject.set_value("   ");
+  click(board.renderEditor(), "save-task", cx);
+  assert.match(board.error, /Enter a new project name/);
+  assert.deepEqual(saved, []);
+  assert.deepEqual(writes, []);
+  board.editor.inputs.newProject.set_value("  new.project  ");
+  click(board.renderEditor(), "save-task", cx);
+  await settle();
+  assert.equal(saved[0][0], null);
+  assert.equal(saved[0][1].project, "new.project");
+  assert.equal(board.editor, null);
+});
+
+test("project dropdown supports arrow navigation, Home, End, confirmation, and dismissal", () => {
+  const { board, cx, writes } = fixture();
+  board.tasks.push({ ...task, project: "config" });
+  board.edit(task, cx, true);
+  click(board.renderEditor(), "project-trigger", cx);
+  const key = keystroke => byId(board.renderEditor(), "project-options").handlers.on_key_down[0]({ keystroke }, cx);
+  key("down");
+  assert.equal(board.editor.projectIndex, 1);
+  key("end");
+  assert.equal(board.editor.projectIndex, 2);
+  key("down");
+  assert.equal(board.editor.projectIndex, 0);
+  key("up");
+  assert.equal(board.editor.projectIndex, 2);
+  key("home");
+  key("down");
+  byId(board.renderEditor(), "project-select").handlers.on_confirm[0]({}, cx);
+  assert.equal(board.editor.inputs.project.value(), "config");
+  assert.equal(board.editor.projectOpen, false);
+  click(board.renderEditor(), "project-trigger", cx);
+  key("down");
+  byId(board.renderEditor(), "project-select").handlers.on_open_change[0](false, cx);
+  assert.equal(board.editor.inputs.project.value(), "config");
+  assert.equal(board.editor.addingProject, false);
+  assert.deepEqual(writes, []);
+});
+
+test("cancel discards a new project draft and releases editor resources; busy controls cannot change projects", () => {
+  const { board, cx } = fixture();
+  board.edit(task, cx, true);
+  board.chooseProject({ value: null }, cx);
+  board.editor.inputs.newProject.set_value("discard-me");
+  const editor = board.editor;
+  board.saving = true;
+  board.chooseProject({ value: "blocked-change" }, cx);
+  assert.equal(board.editor.inputs.project.value(), "");
+  assert.equal(board.editor.projectOpen, false);
+  board.saving = false;
+  click(board.renderEditor(), "cancel-edit", cx);
+  assert.equal(board.editor.addingProject, false);
+  assert.equal(board.editor.inputs.newProject.value(), "");
+  assert.ok(Object.values(editor.inputs).every(input => input.released));
+  assert.equal(editor.projectFocus.released, true);
+  assert.equal(editor.projectListFocus.released, true);
+  assert.equal(board.projectOptions().some(option => option.value === "discard-me"), false);
 });
 
 test("priority edits are drafts until Save and Cancel restores the original priority", async () => {

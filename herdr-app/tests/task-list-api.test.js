@@ -70,5 +70,12 @@ test("task-list actions round-trip against an isolated Taskwarrior database and 
     assert.equal(task.kanban, "work");
     await api.save(task.uuid, { ...task, priority: "" }, task);
     assert.equal((await api.list())[0].priority, undefined);
+    [task] = await api.list();
+    await api.save(task.uuid, { ...task, project: "new.project" }, task);
+    [task] = await api.list();
+    assert.equal(task.project, "new.project");
+    assert.equal(task.notes, "Keep");
+    await api.save(task.uuid, { ...task, project: "" }, task);
+    assert.equal((await api.list())[0].project, undefined);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

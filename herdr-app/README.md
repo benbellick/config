@@ -12,6 +12,7 @@ Use the **Terminals | Tasks** tabs in the shared top bar. The shared navigation 
 - Check a task to mark it done. Expand **Done** below the open list to see completed tasks, most recent first. Uncheck a completed task to reopen it with its previous stage intact.
 - Click a row to view its details. Its status buttons switch between Todo, In progress, and In review. These actions save separately from field drafts.
 - Click **Edit** to change the title, High/Medium/Low priority, project, list, or notes, then click **Save**. **Cancel** discards draft changes.
+- Choose **Project** from the dropdown when creating or editing a task. It lists projects across all tasks, including Done. Choose **No project** to clear it, or **+ New project…** and enter a name. The project saves with the task. Arrow keys, Home, and End move through options; Enter selects and Escape dismisses.
 - Click the short ID below a title to copy its full UUID. **Copied!** confirms the copy without opening or changing the task.
 - Scroll horizontally if opening details leaves too little room for every column.
 - Filter by list or search titles, projects, lists, and tags.

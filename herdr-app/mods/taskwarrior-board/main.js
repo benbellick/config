@@ -1,5 +1,5 @@
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, Select, Popup, ScrollHandle } from "gpui-base";
 import { exec, checking, theme, settings, window as appWindow, nextCommand, appHome, terminals, spaces, run, pickFiles } from "herdr";
 import { hasUnknownStage, visibleTasks, createTaskwarrior } from "./taskwarrior.js";
 import { linkedSessionState, terminalSession, findSessionTerminal, sameSession, createSessionOpener } from "./sessions.js";
@@ -67,6 +67,9 @@ export default class TaskwarriorBoard extends View {
   closeEditor() {
     if (!this.editor) return;
     for (const input of Object.values(this.editor.inputs)) input.release();
+    this.editor.projectFocus.release();
+    this.editor.projectListFocus.release();
+    this.editor.projectScroll.release();
     this.editor = null;
   }
 
@@ -75,11 +78,13 @@ export default class TaskwarriorBoard extends View {
     this.closeEditor();
     const values = task ?? { description: "", project: "", kanban: this.board, notes: "" };
     const inputs = {};
-    for (const field of ["description", "project", "kanban", "notes", "sessionName"]) {
+    for (const field of ["description", "project", "newProject", "kanban", "notes", "sessionName"]) {
       const State = field === "notes" ? TextareaState : InputState;
       inputs[field] = State.new({ value: values[field] ?? "" });
     }
-    this.editor = { uuid: task?.uuid ?? null, original: { ...values }, inputs, priority: values.priority ?? "", editing };
+    this.editor = { uuid: task?.uuid ?? null, original: { ...values }, inputs, priority: values.priority ?? "", editing,
+      projectOpen: false, addingProject: false, projectIndex: 0,
+      projectFocus: cx.focus_handle(), projectListFocus: cx.focus_handle(), projectScroll: ScrollHandle.new() };
     if (editing) inputs.description.focus();
     cx.notify();
   }
@@ -125,6 +130,15 @@ export default class TaskwarriorBoard extends View {
     if (!editor?.editing) return;
     const fields = Object.fromEntries(Object.entries(editor.inputs).map(([name, input]) => [name, input.value()]));
     fields.priority = editor.priority;
+    if (editor.addingProject) {
+      fields.project = fields.newProject.trim();
+      if (!fields.project) {
+        this.error = "Enter a new project name, or choose an existing project or No project.";
+        cx.notify();
+        return;
+      }
+    }
+    delete fields.newProject;
     this.mutate(cx, () => this.api.save(editor.uuid, fields, editor.original), true);
   }
 
@@ -334,6 +348,63 @@ export default class TaskwarriorBoard extends View {
       }, this.editor.priority === priority, busy))));
   }
 
+  projectOptions() {
+    const projects = [...new Set([...this.tasks.map(task => task.project), this.editor.inputs.project.value()].filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" }));
+    return [{ title: "No project", value: "" }, ...projects.map(value => ({ title: value, value })), { title: "+ New project…", value: null }];
+  }
+
+  chooseProject(option, cx) {
+    if (this.saving || this.loading || !this.editor?.editing) return;
+    const editor = this.editor;
+    editor.projectOpen = false;
+    editor.addingProject = option.value === null;
+    if (editor.addingProject) editor.inputs.newProject.focus();
+    else {
+      editor.inputs.project.set_value(option.value);
+      editor.projectFocus.focus();
+    }
+    cx.notify();
+  }
+
+  projectEditor(field, busy) {
+    const t = theme();
+    const editor = this.editor;
+    const options = this.projectOptions();
+    editor.projectIndex = Math.min(editor.projectIndex, options.length - 1);
+    const setOpen = (open, cx) => {
+      if (busy) return;
+      editor.projectOpen = open;
+      if (open) editor.projectIndex = editor.addingProject ? options.length - 1
+        : Math.max(0, options.findIndex(option => option.value === editor.inputs.project.value()));
+      cx.notify();
+    };
+    const trigger = this.button("project-trigger", `${editor.addingProject ? "New project…" : editor.inputs.project.value() || "No project"} ▾`,
+      cx => setOpen(!editor.projectOpen, cx), false, busy).w_full().justify_between();
+    return v_flex().id("project-editor").gap(6)
+      .child(div().text_size(11).text_color(t.muted).child("Project"))
+      .child(Select.new("project-select").accessibility_label("Project").disabled(busy)
+        .open(editor.projectOpen).track_focus(editor.projectFocus).content_focus_handle(editor.projectListFocus)
+        .on_open_change(setOpen)
+        .on_confirm((_event, cx) => this.chooseProject(options[editor.projectIndex], cx))
+        .child(Popup.new("project-popup", trigger).anchor("bottom_left")
+          .when(editor.projectOpen, el => el.content(v_flex().id("project-options").w(306).max_h(240).p(4).gap(3)
+            .bg(t.surface).border_1().border_color(t.border).rounded(6).overflow_y_scrollbar()
+            .track_focus(editor.projectListFocus).track_scroll(editor.projectScroll).role("list_box")
+            .on_key_down((event, cx) => {
+              if (!["up", "down", "home", "end"].includes(event.keystroke)) return;
+              if (event.keystroke === "home") editor.projectIndex = 0;
+              else if (event.keystroke === "end") editor.projectIndex = options.length - 1;
+              else editor.projectIndex = (editor.projectIndex + (event.keystroke === "down" ? 1 : -1) + options.length) % options.length;
+              editor.projectScroll.scroll_to_item(editor.projectIndex);
+              cx.stop_propagation();
+              cx.notify();
+            })
+            .children(options.map((option, index) => this.button(`project-option-${index}`, option.title, cx => this.chooseProject(option, cx), editor.projectIndex === index, busy)
+              .role("list_box_option").when(editor.projectIndex === index, el => el.aria_active_descendant())))))))
+      .when(editor.addingProject, el => el.child(field("newProject", "New project name")));
+  }
+
   renderEditor() {
     const t = theme();
     const editor = this.editor;
@@ -354,7 +425,7 @@ export default class TaskwarriorBoard extends View {
       .when(editor.editing, el => el
         .child(field("description", "Title"))
         .child(this.priorityEditor(busy))
-        .child(field("project", "Project"))
+        .child(this.projectEditor(field, busy))
         .child(field("kanban", "List · optional"))
         .child(field("notes", "Notes"))
         .child(h_flex().gap(6)
