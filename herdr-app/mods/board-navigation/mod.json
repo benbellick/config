@@ -5,6 +5,11 @@
       "title": "Toggle tasks and terminals",
       "command": "board-navigation.toggle-view",
       "words": "todo list work groups"
+    },
+    {
+      "title": "Go to work",
+      "command": "board-navigation.quick-jump",
+      "words": "find search tab pane session shell work group"
     }
   ]
 }

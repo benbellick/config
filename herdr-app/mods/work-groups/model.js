@@ -1,4 +1,5 @@
 import { repositoryLocation } from "./repos.js";
+import { tabWorktree } from "./worktrees.js";
 
 export const storageKey = "work-groups.preview.v1";
 export const generalSectionId = "section:general";
@@ -8,12 +9,13 @@ const record = value => value && typeof value === "object" && !Array.isArray(val
 export const groupNameKey = name => name.trim().toLowerCase().replace(/\s+/g, " ");
 
 export function readState(value) {
-  if (!record(value) || value.version !== 1) return { version: 1, groups: [], assignments: {}, attention: {}, names: {}, groupOrder: [], sessionOrder: {} };
+  if (!record(value) || value.version !== 1) return { version: 1, groups: [], assignments: {}, attention: {}, names: {}, groupOrder: [], sessionOrder: {}, selectedTabs: {} };
   return {
     version: 1,
     groups: Array.isArray(value.groups) ? value.groups.filter(group => typeof group?.id === "string" && typeof group.name === "string" && group.name.trim()) : [],
     assignments: record(value.assignments) ? value.assignments : {},
     attention: record(value.attention) ? value.attention : {},
+    selectedTabs: record(value.selectedTabs) ? Object.fromEntries(Object.entries(value.selectedTabs).filter(([, key]) => typeof key === "string")) : {},
     names: record(value.names) ? Object.fromEntries(Object.entries(value.names).filter(([, name]) => typeof name === "string" && name.trim() && name.length <= 80)) : {},
     groupOrder: Array.isArray(value.groupOrder) ? value.groupOrder.filter(id => typeof id === "string") : [],
     sessionOrder: record(value.sessionOrder) ? Object.fromEntries(Object.entries(value.sessionOrder).filter(([, order]) => Array.isArray(order)).map(([id, order]) => [id, order.filter(key => typeof key === "string")])) : {},
@@ -39,7 +41,7 @@ function sessionTitle(pane, tab, session) {
 }
 
 /** Project native panes into machine-independent work groups without changing their placement. */
-export function sessionEntries(allSpaces, allPanes, allAgents, allTerminals, repositories = {}) {
+export function sessionEntries(allSpaces, allPanes, allAgents, allTerminals, repositories = {}, { preservePanes = false } = {}) {
   const tabs = new Map(allSpaces.flatMap(space => space.tabs.map(tab => [tab.id, { tab, space }])));
   const agents = new Map(allAgents.map(agent => [agent.pane, agent]));
   const terminals = new Map(allTerminals.map(terminal => [terminal.address, terminal]));
@@ -63,26 +65,59 @@ export function sessionEntries(allSpaces, allPanes, allAgents, allTerminals, rep
     const entry = {
       key, pane: pane.pane, terminal: pane.terminal, machine, cwd, repo,
       repoStatus: repo ? "known" : cached?.error ? "unavailable" : repo === null || !cwd ? "none" : "pending",
-      space: space.id, spaceName: space.name, tab: tab.id,
+      space: space.id, spaceName: space.name, tab: tab.id, tabName: tab.name, tabNamed: Boolean(tab.named),
       defaultGroup: repo ? `repo:${repo.id}` : `space-name:${groupNameKey(space.name)}`,
       defaultGroupName: repo?.name || space.name,
       defaultStandalone: isAgent && /^(general config|general datadog questions?)$/.test(groupNameKey(name)),
-      name, isAgent,
+      name, isAgent, programName: pane.program?.name || "",
       status: agent?.status ?? pane.status ?? "idle", seq: agent?.seq ?? 0,
       pinned: agent?.pinned ?? false, focused: Boolean(pane.focused),
     };
-    if (!entries.has(key) || entry.focused) entries.set(key, entry);
+    const identity = preservePanes ? JSON.stringify([machine, pane.pane]) : key;
+    if (!entries.has(identity) || entry.focused) entries.set(identity, entry);
   }
   return [...entries.values()];
 }
 
+/** Keep each native tab and its split panes together in the work-group projection. */
+export function tabEntries(entries) {
+  const tabs = new Map();
+  for (const entry of entries) {
+    const key = JSON.stringify([entry.machine, "tab", entry.tab]);
+    if (!tabs.has(key)) tabs.set(key, []);
+    tabs.get(key).push(entry);
+  }
+  return [...tabs].map(([key, members]) => {
+    const primary = members.find(entry => entry.isAgent) || members[0];
+    const repository = (primary.repo && primary) || members.find(entry => entry.repo) || primary;
+    const status = ["blocked", "working", "done", "idle"].find(status => members.some(entry => entry.status === status)) || primary.status;
+    return { ...primary, key, members, worktree: tabWorktree(members, key), primaryKey: primary.key, name: primary.tabNamed ? primary.tabName : primary.name,
+      repo: repository.repo, defaultGroup: repository.defaultGroup, defaultGroupName: repository.defaultGroupName,
+      defaultStandalone: members.some(entry => entry.defaultStandalone),
+      focused: members.some(entry => entry.focused), pinned: members.some(entry => entry.pinned), status,
+      seq: Math.max(...members.map(entry => entry.seq)) };
+  });
+}
+
+function entryKeys(entry) {
+  return [...new Set([entry.key, entry.primaryKey, ...(entry.members || []).map(member => member.key)].filter(key => typeof key === "string"))];
+}
+
+function assignment(state, entry) {
+  const key = entryKeys(entry).find(key => Object.hasOwn(state.assignments, key));
+  return key === undefined ? undefined : state.assignments[key];
+}
+
 export function isUnread(entry, state) {
   const attention = state.attention[entry.key];
+  if (entry.members) return attention?.unread === true || entry.members.some(member => isUnread(member, state));
   return attention?.unread === true || (entry.status === "done" && attention?.seenSeq !== entry.seq);
 }
 
 export function markRead(state, entry) {
-  return { ...state, attention: { ...state.attention, [entry.key]: { unread: false, seenSeq: entry.seq } } };
+  const attention = { ...state.attention };
+  for (const member of [entry, ...(entry.members || [])]) attention[member.key] = { unread: false, seenSeq: member.seq };
+  return { ...state, attention };
 }
 
 export function markUnread(state, entry) {
@@ -95,13 +130,13 @@ export function assignGroup(state, entry, groupId) {
 
 export function resetPlacement(state, entry) {
   const assignments = { ...state.assignments };
-  delete assignments[entry.key];
+  for (const key of entryKeys(entry)) delete assignments[key];
   return { ...state, assignments };
 }
 
 export function isStandalone(entry, state) {
-  const assignment = state.assignments[entry.key];
-  return assignment === null || (assignment === undefined && entry.defaultStandalone === true);
+  const assigned = assignment(state, entry);
+  return assigned === null || (assigned === undefined && entry.defaultStandalone === true);
 }
 
 export function standaloneSessions(entries, state) {
@@ -121,8 +156,9 @@ function manualOrder(order = [], a, b) {
 }
 
 function sortedSessions(entries, state, groupId) {
+  const order = (state.sessionOrder?.[groupId] || []).map(key => entries.find(entry => entryKeys(entry).includes(key))?.key || key);
   return entries.sort((a, b) => Number(b.isAgent) - Number(a.isAgent)
-    || manualOrder(state.sessionOrder?.[groupId], a.key, b.key)
+    || manualOrder(order, a.key, b.key)
     || sessionPriority(b, state) - sessionPriority(a, state) || Number(b.pinned) - Number(a.pinned)
     || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 }
@@ -136,7 +172,7 @@ export function workGroups(entries, state) {
   for (const group of state.groups) groups.set(group.id, { ...group, kind: "group", entries: [] });
   for (const entry of entries) {
     if (isStandalone(entry, state)) continue;
-    const assigned = state.assignments[entry.key];
+    const assigned = assignment(state, entry);
     const id = typeof assigned === "string" && groups.has(assigned) ? assigned : entry.defaultGroup;
     if (!groups.has(id)) groups.set(id, { id, name: entry.spaceName, entries: [] });
     groups.get(id).entries.push(entry);

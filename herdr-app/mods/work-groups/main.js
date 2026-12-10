@@ -1,9 +1,11 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { agents, checking, closeOverlay, exec, layout, nextCommand, notify, openOverlay, panes, props, run, setAgentOrder, setShared, settings, shared, spaces, terminals, theme } from "herdr";
-import { assignGroup, createGroup, generalSectionId, generalSectionName, isStandalone, isUnread, markRead, markUnread, moveSession, readState, renameGroup, reorderGroup, resetPlacement, sessionEntries, standaloneSessions, storageKey, workGroups } from "./model.js";
+import { assignGroup, createGroup, generalSectionId, generalSectionName, isStandalone, isUnread, markRead, markUnread, moveSession, readState, renameGroup, reorderGroup, resetPlacement, sessionEntries, tabEntries, standaloneSessions, storageKey, workGroups } from "./model.js";
 import { lookupRepository, repositoryCacheKey, repositoryLocation } from "./repos.js";
 import { dragTarget, updateDrag } from "./drag.js";
+import { jumpTargets } from "./jump.js";
+import { rememberWorktreeTab, renameWorktree, worktreeGroups } from "./worktrees.js";
 
 const machineName = machine => machine ? machine.replace(/^workspace-/, "") : "Mac";
 const findNode = (node, id) => node?.id === id ? node : (node?.children || []).map(child => findNode(child, id)).find(Boolean);
@@ -11,6 +13,7 @@ const findNode = (node, id) => node?.id === id ? node : (node?.children || []).m
 export default class WorkGroups extends View {
   init(_props, cx) {
     this.folded = new Set();
+    this.expandedWorktrees = new Set();
     this.dropBounds = new Map();
     this.liveTargets = new Set();
     this.handle = cx.focus_handle();
@@ -19,13 +22,24 @@ export default class WorkGroups extends View {
     this.revealEntry = this.lastFocused;
     this.tabScroll = ScrollHandle.new();
     this.groupScroll = ScrollHandle.new();
-    if (props()?.mode === "new" || props()?.mode === "rename") {
+    if (["new", "rename", "rename-worktree"].includes(props()?.mode)) {
       const state = this.state();
       const group = workGroups(this.entries(), state).find(group => group.id === props().groupId);
-      const value = props().mode === "rename" ? (props().groupId === generalSectionId ? generalSectionName(state) : group?.name || "") : "";
+      const value = props().mode === "rename-worktree" ? worktreeGroups(group, state).find(section => section.id === props().worktreeId)?.name || ""
+        : props().mode === "rename" ? (props().groupId === generalSectionId ? generalSectionName(state) : group?.name || "") : "";
       this.input = InputState.new({ value, placeholder: "e.g. Postgres compatibility" });
       this.input.on("change", (_event, cx) => { this.error = ""; cx.notify(); });
       if (!checking()) this.input.focus();
+    }
+    if (props()?.mode === "jump") {
+      this.jumpAt = 0;
+      this.input = InputState.new({ placeholder: "Find a tab, chat, shell, or work group…" });
+      this.input.on("change", (_event, cx) => { this.jumpAt = 0; this.jumpKey = null; this.groupScroll.scroll_to_item(0); cx.notify(); });
+      this.input.on("submit", (_event, cx) => {
+        const rows = this.jumpRows();
+        this.openJump(this.jumpKey ? rows.find(row => row.tab.key === this.jumpKey) : rows[this.jumpAt], cx);
+      });
+      if (!checking()) { this.input.focus(); this.refreshRepositories(cx); }
     }
     if (!checking() && !props()?.mode) {
       this.refreshRepositories(cx);
@@ -34,6 +48,7 @@ export default class WorkGroups extends View {
         for (;;) {
           const command = await nextCommand();
           if (command === "new-group") this.newGroup();
+          if (command === "next-tab" || command === "prev-tab") this.cycleTab(command === "next-tab" ? 1 : -1, cx);
           if (command === "mark-unread" || command === "mark-read") {
             const entry = this.entries().find(entry => entry.focused && entry.isAgent);
             if (entry) {
@@ -46,15 +61,20 @@ export default class WorkGroups extends View {
     }
   }
 
+  sessions() {
+    return sessionEntries(spaces(), panes(), agents(), terminals(), shared(repositoryCacheKey) || {}, { preservePanes: true });
+  }
+
   entries() {
-    return sessionEntries(spaces(), panes(), agents(), terminals(), shared(repositoryCacheKey) || {});
+    return tabEntries(this.sessions());
   }
 
   refreshRepositories(cx) {
     if (this.checkingRepositories || this.isClosed) return;
     const now = Date.now(), cache = shared(repositoryCacheKey) || {};
-    const locations = new Map(this.entries().filter(entry => entry.cwd).map(entry => [repositoryLocation(entry), entry]));
-    const due = [...locations].filter(([key]) => !Number.isFinite(cache[key]?.at) || now - cache[key].at > (cache[key].error ? 10000 : 60000));
+    const locations = new Map(this.sessions().filter(entry => entry.cwd).map(entry => [repositoryLocation(entry), entry]));
+    const due = [...locations].filter(([key]) => (!cache[key]?.error && cache[key]?.repo && !cache[key].repo.worktree)
+      || !Number.isFinite(cache[key]?.at) || now - cache[key].at > (cache[key].error ? 10000 : 60000));
     if (!due.length) return;
     this.checkingRepositories = true;
     cx.spawn(async cx => {
@@ -86,16 +106,87 @@ export default class WorkGroups extends View {
   }
 
   current(entry) {
-    const current = this.entries().find(candidate => candidate.key === entry.key && candidate.pane === entry.pane);
-    if (!current) notify({ title: "This session changed", body: "Choose it again from the updated list." });
+    const current = this.entries().find(candidate => candidate.key === entry.key && candidate.pane === entry.pane && candidate.primaryKey === entry.primaryKey);
+    if (!current) notify({ title: "This tab changed", body: "Choose it again from the updated list." });
     return current;
   }
 
   open(entry, cx) {
-    if (!this.current(entry)) return;
-    this.lastFocused = entry.key;
-    this.save(markRead(this.state(), entry), cx);
-    run("pane.focus", { pane: entry.pane });
+    const current = this.current(entry);
+    if (!current) return;
+    this.lastFocused = current.key;
+    this.save(rememberWorktreeTab(markRead(this.state(), current), current), cx);
+    run("tab.select", { id: current.tab });
+  }
+
+  openWorktree(section, cx) {
+    const entries = this.entries(), state = this.state();
+    const group = workGroups(entries, state).find(group => group.id === section.groupId);
+    const current = worktreeGroups(group).find(candidate => candidate.id === section.id);
+    if (!current) { notify({ title: "This worktree changed", body: "Choose it again from the updated list." }); return; }
+    const entry = current.entries.find(entry => entry.focused)
+      || current.entries.find(entry => entry.key === state.selectedTabs[section.id]) || current.entries[0];
+    this.open(entry, cx);
+  }
+
+  cycleTab(direction, cx) {
+    const entries = this.entries(), state = this.state(), active = entries.find(entry => entry.focused);
+    if (!active) return;
+    const group = workGroups(entries, state).find(group => group.entries.some(entry => entry.key === active.key));
+    const tabs = worktreeGroups(group).find(section => section.id === active.worktree.id)?.entries
+      || standaloneSessions(entries, state).filter(entry => entry.worktree.id === active.worktree.id);
+    if (tabs.length < 2) return;
+    const index = tabs.findIndex(entry => entry.key === active.key);
+    this.open(tabs[(index + direction + tabs.length) % tabs.length], cx);
+  }
+
+  jumpRows() {
+    return jumpTargets(this.entries(), this.state(), this.input.value());
+  }
+
+  openJump(target, cx) {
+    if (!target) return;
+    const tab = this.current(target.tab);
+    if (!tab) return;
+    const pane = target.pane && tab.members.find(member => member.key === target.pane.key && member.pane === target.pane.pane);
+    if (target.pane && !pane) {
+      notify({ title: "This pane changed", body: "Choose it again from the updated list." });
+      return;
+    }
+    this.save(rememberWorktreeTab(markRead(this.state(), tab), tab), cx);
+    closeOverlay(props().overlay);
+    if (shared("layout") !== "work-groups-preview") run("layout.switch", { name: "work-groups-preview" });
+    run(pane ? "pane.focus" : "tab.select", pane ? { pane: pane.pane } : { id: tab.tab });
+  }
+
+  quickJump() {
+    const t = theme(), rows = this.jumpRows();
+    const selected = rows.findIndex(row => row.tab.key === this.jumpKey);
+    this.jumpAt = Math.max(0, Math.min(selected >= 0 ? selected : this.jumpAt, rows.length - 1));
+    this.jumpKey = rows[this.jumpAt]?.tab.key;
+    return v_flex().id("work-quick-jump").size_full().min_h(0).p(16).gap(10).bg(t.surface).text_color(t.foreground).track_focus(this.handle)
+      .on_key_down((event, cx) => {
+        if (["escape", "cmd-p"].includes(event.keystroke)) { closeOverlay(props().overlay); cx.stop_propagation(); return; }
+        if (!rows.length || !["up", "down", "home", "end"].includes(event.keystroke)) return;
+        if (event.keystroke === "home") this.jumpAt = 0;
+        else if (event.keystroke === "end") this.jumpAt = rows.length - 1;
+        else this.jumpAt = (this.jumpAt + (event.keystroke === "down" ? 1 : -1) + rows.length) % rows.length;
+        this.jumpKey = rows[this.jumpAt].tab.key;
+        this.groupScroll.scroll_to_item(this.jumpAt);
+        cx.stop_propagation(); cx.notify();
+      })
+      .child(h_flex().items_center().justify_between()
+        .child(div().text_size(16).font_semibold().child("Go to work"))
+        .child(this.button("close-quick-jump", "Esc", () => closeOverlay(props().overlay))))
+      .child(Input.new(this.input).id("quick-jump-search").w_full().h(36).px(10).rounded(6).border_1().border_color(t.input).bg(t.background).text_size(13))
+      .child(v_flex().id("quick-jump-results").flex_1().min_h(0).gap(4).overflow_y_scrollbar().track_scroll(this.groupScroll)
+        .children(rows.map((row, index) => v_flex().id(`jump-tab-${row.tab.tab}`).flex_none().p(10).gap(4).rounded(6)
+          .bg(index === this.jumpAt ? t.selected : t.surface).hover(style => style.bg(t.hover)).cursor_pointer()
+          .on_click((_event, cx) => this.openJump(row, cx))
+          .child(div().truncate().text_size(13).font_medium().child(row.name))
+          .child(div().truncate().text_size(10).text_color(t.muted).child(row.detail))))
+        .when(!rows.length, el => el.child(div().p(16).text_size(12).text_color(t.muted).child("No matching tabs or panes."))))
+      .child(div().text_size(10).text_color(t.dim).child("↑ ↓ choose · Enter opens · Esc cancels · Tabs keep their splits"));
   }
 
   button(id, text, action, selected = false) {
@@ -109,7 +200,8 @@ export default class WorkGroups extends View {
 
   startDrag(source, event, cx) {
     this.suppressClick = false;
-    this.drag = { ...source, start: event.position, position: event.position, active: false };
+    this.drag = { ...source, primaryKey: this.entries().find(entry => entry.key === source.key)?.primaryKey,
+      start: event.position, position: event.position, active: false };
     this.dropTarget = null;
     this.handle.focus();
     cx.stop_propagation();
@@ -156,8 +248,8 @@ export default class WorkGroups extends View {
     try {
       const entries = this.entries(), state = this.state();
       if (source.type === "session") {
-        const entry = entries.find(entry => entry.key === source.key && entry.pane === source.pane);
-        if (!entry) throw new Error("This session changed. Try dragging again.");
+        const entry = entries.find(entry => entry.key === source.key && entry.pane === source.pane && entry.primaryKey === source.primaryKey);
+        if (!entry) throw new Error("This tab changed. Try dragging again.");
         const groupId = target.type === "session" ? target.groupId : target.id;
         this.save(moveSession(state, entries, source.key, groupId, target.type === "session" ? target.key : null, target.after), cx);
         this.folded.delete(groupId);
@@ -176,11 +268,12 @@ export default class WorkGroups extends View {
   }
 
   newGroup(entry) {
-    openOverlay({ mod: "work-groups", kind: "dialog", width: 420, height: 225, props: { mode: "new", entryKey: entry?.key } });
+    openOverlay({ mod: "work-groups", kind: "dialog", width: 420, height: 225, props: { mode: "new", entryKey: entry?.key, primaryKey: entry?.primaryKey } });
   }
 
-  rename(groupId) {
-    openOverlay({ mod: "work-groups", kind: "dialog", width: 420, height: 225, props: { mode: "rename", groupId } });
+  rename(groupId, worktreeId) {
+    openOverlay({ mod: "work-groups", kind: "dialog", width: 420, height: 225,
+      props: { mode: worktreeId ? "rename-worktree" : "rename", groupId, worktreeId } });
   }
 
   renameButton(groupId) {
@@ -188,13 +281,13 @@ export default class WorkGroups extends View {
   }
 
   menu(entry) {
-    openOverlay({ mod: "work-groups", kind: "popup", width: 310, height: 450, props: { mode: "assign", entryKey: entry.key, pane: entry.pane } });
+    openOverlay({ mod: "work-groups", kind: "popup", width: 310, height: 450, props: { mode: "assign", entryKey: entry.key, pane: entry.pane, primaryKey: entry.primaryKey } });
   }
 
   assignMenu(entries, state, groups) {
     const t = theme();
-    const entry = entries.find(candidate => candidate.key === props().entryKey && candidate.pane === props().pane);
-    if (!entry) return div().p(14).text_color(t.muted).child("This session is no longer available.");
+    const entry = entries.find(candidate => candidate.key === props().entryKey && candidate.pane === props().pane && (!props().primaryKey || candidate.primaryKey === props().primaryKey));
+    if (!entry) return div().p(14).text_color(t.muted).child("This tab is no longer available.");
     const place = (next, cx) => {
       if (!this.current(entry)) return;
       this.save(next, cx);
@@ -203,7 +296,14 @@ export default class WorkGroups extends View {
     const assign = (groupId, cx) => place(assignGroup(this.state(), entry, groupId), cx);
     return v_flex().size_full().min_h(0).p(8).gap(5).bg(t.popover)
       .child(div().px(8).pt(5).text_size(12).font_semibold().text_color(t.foreground).truncate().child(entry.name))
-      .child(div().px(8).pb(5).text_size(11).text_color(t.dim).child("Choose placement · leaves the session running"))
+      .child(div().px(8).pb(5).text_size(11).text_color(t.dim).child("Move the whole tab · keeps its panes and splits"))
+      .child(this.button("rename-tab", "Rename tab…", () => {
+        if (!this.current(entry)) return;
+        closeOverlay(props().overlay);
+        run("tab.rename", { id: entry.tab });
+      }).justify_start())
+      .child(this.button("tab-toggle-unread", isUnread(entry, state) ? "Mark read" : "Mark unread", cx =>
+        place(isUnread(entry, this.state()) ? markRead(this.state(), entry) : markUnread(this.state(), entry), cx)).justify_start())
       .child(this.button("standalone-session", `${isStandalone(entry, state) ? "✓ " : ""}Show at top level`, cx => assign(null, cx)).justify_start())
       .child(v_flex().id("group-options").flex_1().min_h(0).overflow_y_scrollbar().gap(2)
         .children(groups.map(group => this.button(`assign-${group.id}`, `${group.entries.some(member => member.key === entry.key) ? "✓ " : ""}${group.name}`, cx => assign(group.id, cx)).justify_start()))
@@ -214,10 +314,11 @@ export default class WorkGroups extends View {
 
   groupDialog() {
     const t = theme();
-    const isRenaming = props().mode === "rename";
+    const isWorktree = props().mode === "rename-worktree";
+    const isRenaming = props().mode === "rename" || isWorktree;
     return v_flex().size_full().p(18).gap(12).bg(t.surface).text_color(t.foreground)
-      .child(div().text_size(17).font_semibold().child(isRenaming ? "Rename grouping" : "New work group"))
-      .child(div().text_size(12).text_color(t.muted).child(isRenaming ? "Changes this preview's label. Sessions stay in place." : "Group sessions across machines. Nothing is moved."))
+      .child(div().text_size(17).font_semibold().child(isWorktree ? "Rename worktree grouping" : isRenaming ? "Rename grouping" : "New work group"))
+      .child(div().text_size(12).text_color(t.muted).child(isWorktree ? "Tab names, Git branch, and path stay the same." : isRenaming ? "Changes this preview's label. Tabs stay in place." : "Group tabs across machines. Keep their panes and splits."))
       .child(Input.new(this.input).w_full().h(34).px(8).rounded(6).border_1().border_color(t.input).bg(t.background).text_size(13))
       .child(div().flex_1().text_size(11).text_color(t.blocked).child(this.error || ""))
       .child(h_flex().gap(6).justify_end()
@@ -226,12 +327,13 @@ export default class WorkGroups extends View {
           try {
             const entries = this.entries(), state = this.state();
             let next;
-            if (isRenaming) next = renameGroup(state, entries, props().groupId, this.input.value());
+            if (isWorktree) next = renameWorktree(state, workGroups(entries, state).find(group => group.id === props().groupId), props().worktreeId, this.input.value());
+            else if (isRenaming) next = renameGroup(state, entries, props().groupId, this.input.value());
             else {
               const id = `custom:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
               next = createGroup(state, entries, this.input.value(), id);
               const entry = entries.find(candidate => candidate.key === props().entryKey);
-              if (props().entryKey && !entry) throw new Error("The session changed. Create the group from its updated menu.");
+              if (props().entryKey && (!entry || (props().primaryKey && entry.primaryKey !== props().primaryKey))) throw new Error("The tab changed. Create the group from its updated menu.");
               if (entry) next = assignGroup(next, entry, id);
             }
             this.save(next, cx);
@@ -256,19 +358,32 @@ export default class WorkGroups extends View {
     const t = theme();
     const active = entries.find(entry => entry.focused);
     const group = groups.find(group => group.entries.some(entry => entry.key === active?.key));
-    const selected = group?.entries.findIndex(entry => entry.key === active?.key) ?? -1;
-    const selection = JSON.stringify([group?.id, active?.key, selected]);
+    const section = worktreeGroups(group, state).find(section => section.id === active?.worktree.id);
+    const selected = section?.entries.findIndex(entry => entry.key === active?.key) ?? -1;
+    const selection = JSON.stringify([group?.id, section?.id, active?.key, selected]);
     if (this.selected !== selection) {
       this.selected = selection;
       if (selected >= 0) this.tabScroll.scroll_to_item(selected);
     }
     return h_flex().size_full().px(10).gap(8).min_w(0).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .child(div().max_w(group ? 150 : 300).truncate().font_semibold().text_size(12).text_color(t.foreground).child(group?.name || active?.name || "Work"))
+      .child(div().max_w(270).truncate().font_semibold().text_size(12).text_color(t.foreground)
+        .tooltip(section ? `${group.name}\n${section.root || section.name}\n${section.machine || "This Mac"}` : active?.name || "Work")
+        .child(section ? `${group.name} › ${section.name}` : active?.name || "Work"))
       .child(h_flex().id("work-group-tabs").flex_1().min_w(0).h_full().gap(4).items_center().overflow_x_scrollbar().track_scroll(this.tabScroll)
-        .children((group?.entries || []).map(entry => this.button(`group-tab-${entry.pane}`, div().max_w(135).truncate().child(entry.name), cx => this.open(entry, cx), entry.key === active?.key)
+        .children((section?.entries || []).map(entry => this.button(`group-tab-${entry.pane}`, div().max_w(135).truncate().child(entry.name), cx => this.open(entry, cx), entry.key === active?.key)
+          .on_mouse_down("right", () => this.menu(entry))
           .max_w(220).tooltip(`${entry.name}\n${entry.repo?.id || entry.cwd || "No repo"}\n${entry.machine || "This Mac"} · ${entry.spaceName}`)
-          .when(isUnread(entry, state), el => el.child(div().size(5).rounded(3).bg(t.accent)))
-          .child(div().flex_none().text_size(9).text_color(t.dim).child(machineName(entry.machine))))))
+          .child(div().flex_none().text_size(9).text_color(t.dim).child(machineName(entry.machine)))
+          .child(this.button(`tab-unread-${entry.pane}`, isUnread(entry, state) ? "●" : "○", cx => {
+            const current = this.current(entry);
+            if (!current) return;
+            const state = this.state();
+            this.save(isUnread(current, state) ? markRead(state, current) : markUnread(state, current), cx);
+          }).w(22).h(22).px(0).text_color(isUnread(entry, state) ? t.accent : t.dim)
+            .tooltip(isUnread(entry, state) ? "Mark read" : "Mark unread")))))
+      .when(Boolean(active), el => el.child(this.button("active-tab-menu", "…", () => this.menu(active)).tooltip("Rename tab, mark unread, or change placement")))
+      .child(this.button("new-group-tab", "+", () => run("tab.new")).tooltip("New tab · Cmd+T"))
+      .child(this.button("group-quick-jump", "⌕", () => run("board-navigation.quick-jump")).tooltip("Go to a tab or pane · Cmd+P"))
       .child(this.panelButton("files", "Files", "mods/files/file.svg"))
       .child(this.panelButton("changes", "Changes", "mods/changes/changes.svg"))
       .when(Boolean(findNode(layout(), "prs")), el => el.child(this.panelButton("prs", "PRs", "mods/session-prs/pr.svg")));
@@ -291,7 +406,7 @@ export default class WorkGroups extends View {
       .bg(entry.focused ? t.selected : t.chrome).hover(style => style.bg(t.hover)).cursor_pointer()
       .on_mouse_down("left", () => { if (!this.drag) this.suppressClick = false; })
       .on_click((_event, cx) => { if (!this.suppressClick) this.open(entry, cx); })
-      .tooltip(`${entry.name}\n${entry.repo?.id || entry.cwd || "No repo"}\n${entry.machine || "This Mac"} · ${entry.spaceName}\n${entry.terminal || entry.pane}`)
+      .tooltip(`${entry.name} · ${entry.members.length} pane${entry.members.length === 1 ? "" : "s"}\n${entry.members.map(member => member.name).join("\n")}\n${entry.machine || "This Mac"} · ${entry.spaceName}`)
       .child(this.grip({ type: "session", key: entry.key, pane: entry.pane, name: entry.name, isAgent: entry.isAgent }))
       .child(entry.status === "working" ? svg("mods/workspace-chrome/spinner.svg").size(13).flex_none().text_color(t.working).spin(900)
         : div().w(13).flex_none().text_size(13).text_color(color).child(entry.status === "blocked" ? "!" : entry.isAgent ? "◇" : "›"))
@@ -300,13 +415,42 @@ export default class WorkGroups extends View {
         .when(entry.isAgent, el => el.child(h_flex().gap(5).items_center()
           .child(div().flex_none().text_size(10).text_color(color).child(this.status(entry, state)))
           .child(div().flex_1().min_w(0).truncate().text_size(10).text_color(t.dim)
-            .child(`· ${standalone ? "" : `${entry.repo?.name || (entry.repoStatus === "pending" ? "Checking repo…" : entry.repoStatus === "unavailable" ? "Repo unavailable" : "No repo")} · `}${machineName(entry.machine)}`)))))
+            .child(`· ${entry.members.length} pane${entry.members.length === 1 ? "" : "s"} · ${standalone ? "" : `${entry.repo?.name || (entry.repoStatus === "pending" ? "Checking repo…" : entry.repoStatus === "unavailable" ? "Repo unavailable" : "No repo")} · `}${machineName(entry.machine)}`)))))
       .when(entry.isAgent, el => el.child(this.button(`unread-${entry.pane}`, unread ? "●" : "○", cx => {
         if (!this.current(entry)) return;
         this.revealEntry = entry.key;
         this.save(unread ? markRead(this.state(), entry) : markUnread(this.state(), entry), cx);
       }).w(23).px(0).text_color(unread ? t.accent : t.dim).tooltip(unread ? "Mark read" : "Mark unread")))
-      .child(this.button(`session-menu-${entry.pane}`, "…", () => this.menu(entry)).w(22).px(0).tooltip("Move to a work group"));
+      .child(this.button(`session-menu-${entry.pane}`, "…", () => this.menu(entry)).w(22).px(0).tooltip("Rename tab, mark unread, or change placement"));
+  }
+
+  worktreeRow(section, state) {
+    const t = theme(), selected = section.entries.some(entry => entry.focused);
+    const unread = section.entries.filter(entry => isUnread(entry, state)).length;
+    const blocked = section.entries.some(entry => entry.status === "blocked");
+    const working = section.entries.some(entry => entry.status === "working");
+    const color = blocked ? t.blocked : unread ? t.accent : working ? t.working : t.dim;
+    const expanded = this.expandedWorktrees.has(section.id);
+    const detail = [section.isMain ? section.branch : null, section.head ? `Detached ${section.head}` : null,
+      section.mixed ? "Separate working files" : null, `${section.entries.length} tab${section.entries.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+    return v_flex().flex_none().gap(2)
+      .child(h_flex().id(`worktree-${section.id}`).h(50).pl(14).pr(8).gap(6).items_center().rounded(7)
+        .bg(selected ? t.selected : t.chrome).hover(style => style.bg(t.hover)).cursor_pointer()
+        .tooltip([section.name, section.root, ...(section.roots || []), section.branch, section.machine || "This Mac"].filter(Boolean).join("\n"))
+        .on_click((_event, cx) => { if (!this.suppressClick) this.openWorktree(section, cx); })
+        .on_mouse_down("left", () => { if (!this.drag) this.suppressClick = false; })
+        .child(this.button(`expand-worktree-${section.id}`, expanded ? "▾" : "▸", cx => {
+          expanded ? this.expandedWorktrees.delete(section.id) : this.expandedWorktrees.add(section.id); cx.notify();
+        }).w(18).px(0).tooltip("Show this checkout's tabs"))
+        .child(div().w(12).text_color(color).text_size(12).child(blocked ? "!" : unread ? "●" : working ? "◌" : "◇"))
+        .child(v_flex().flex_1().min_w(0).gap(3)
+          .child(div().truncate().text_size(12.5).text_color(selected ? t.foreground : t.muted).when(Boolean(unread), el => el.font_semibold()).child(section.mixed ? `${section.name} · ${section.entries[0].name}` : section.name))
+          .child(div().truncate().text_size(10).text_color(t.dim).child(detail)))
+        .child(div().flex_none().text_size(9).text_color(t.dim).child(machineName(section.machine)))
+        .child(this.button(`rename-worktree-${section.id}`, "✎", () => this.rename(section.groupId, section.id))
+          .w(22).h(22).px(0).tooltip("Rename worktree grouping"))
+        .when(Boolean(unread), el => el.child(div().text_size(10).text_color(t.accent).child(`${unread} unread`))))
+      .when(expanded, el => el.child(v_flex().pl(16).gap(2).children(section.entries.map(entry => this.row(entry, state, false, section.groupId)))));
   }
 
   sidebar(entries, state, groups, cx) {
@@ -321,6 +465,11 @@ export default class WorkGroups extends View {
         this.save(state, cx);
         groups = workGroups(entries, state);
       }
+    }
+    const active = entries.find(entry => entry.focused);
+    if (active && state.selectedTabs[active.worktree.id] !== active.key && !checking()) {
+      state = rememberWorktreeTab(state, active);
+      this.save(state, cx);
     }
     this.liveTargets = new Set();
     const shown = this.onlyAttention ? groups.filter(group => group.unread || group.blocked) : groups;
@@ -337,7 +486,7 @@ export default class WorkGroups extends View {
       if (index >= 0) this.groupScroll.scroll_to_item(index);
       this.revealEntry = null;
     }
-    if (!checking()) setAgentOrder(ordered.flatMap(group => group.entries.filter(entry => entry.isAgent).map(entry => entry.terminal)));
+    if (!checking()) setAgentOrder(ordered.flatMap(group => group.entries.flatMap(entry => entry.members).filter(entry => entry.isAgent).map(entry => entry.terminal)));
     const attention = entries.filter(entry => entry.status === "blocked" || isUnread(entry, state)).length;
     return v_flex().id("work-groups-sidebar").relative().size_full().min_h(0).bg(t.chrome).text_color(t.foreground)
       .track_focus(this.handle)
@@ -348,7 +497,7 @@ export default class WorkGroups extends View {
         .child(h_flex().items_center().justify_between()
           .child(div().text_size(18).font_semibold().child("Work"))
           .child(this.button("new-work-group", "+", () => this.newGroup()).text_size(19).tooltip("New work group")))
-        .child(div().text_size(11).text_color(t.dim).child("General sessions, repos, and larger efforts"))
+        .child(div().text_size(11).text_color(t.dim).child("Repos → worktrees → tabs → panes"))
         .child(h_flex().gap(4)
           .child(this.button("all-work-groups", `All ${groups.length + standaloneSessions(entries, state).length}`, cx => { this.onlyAttention = false; this.groupScroll.scroll_to_item(0); cx.notify(); }, !this.onlyAttention))
           .child(this.button("attention-work-groups", `Needs you ${attention}`, cx => { this.onlyAttention = true; this.groupScroll.scroll_to_item(0); cx.notify(); }, this.onlyAttention))))
@@ -359,13 +508,14 @@ export default class WorkGroups extends View {
           .child(h_flex().px(8).py(3).gap(6).items_center()
             .child(div().flex_1().min_w(0).truncate().text_size(10).font_semibold().text_color(t.muted).child(generalSectionName(state).toUpperCase()))
             .child(this.renameButton(generalSectionId)))
-          .when(direct.length === 0, el => el.child(div().p(9).text_size(11).text_color(t.muted).child("Drop here for a standalone session")))
+          .when(direct.length === 0, el => el.child(div().p(9).text_size(11).text_color(t.muted).child("Drop here for a standalone tab")))
           .children(direct.map((entry, index) => this.row(entry, state, true)
             .when(!entry.focused, row => row.bg(t.surface))
             .when(index > 0 && !(this.dropTarget?.type === "session" && this.dropTarget.key === entry.key), row => row.border_t(1).border_color(t.border))))))
         .children(shown.map(group => {
           const collapsed = this.folded.has(group.id);
-          const agents = group.entries.filter(entry => entry.isAgent), tools = group.entries.filter(entry => !entry.isAgent);
+          const sections = worktreeGroups(group, state);
+          const nested = group.kind === "repo" || group.entries.some(entry => entry.worktree.root || entry.worktree.mixed);
           const selected = group.entries.some(entry => entry.focused);
           const target = this.dropTarget?.type === "group" && this.dropTarget.id === group.id ? this.dropTarget : null;
           return this.dropZone(v_flex().flex_none().gap(2), `group:${group.id}`, { type: "group", id: group.id })
@@ -380,18 +530,18 @@ export default class WorkGroups extends View {
               .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(selected ? t.accent : t.foreground).child(group.name))
               .child(div().flex_none().text_size(9).text_color(t.dim).child(group.kind === "repo" ? "REPO" : "WORK"))
               .when(Boolean(group.unread), el => el.child(div().px(5).rounded(5).bg(t.selected).text_color(t.accent).text_size(10).child(`${group.unread} unread`)))
-              .child(div().text_size(10).text_color(t.dim).child(String(group.entries.length)))
+              .child(div().text_size(10).text_color(t.dim).child(nested ? `${sections.length} checkout${sections.length === 1 ? "" : "s"}` : `${group.entries.length} tab${group.entries.length === 1 ? "" : "s"}`))
               .child(this.renameButton(group.id)))
-            .when(!collapsed, el => el.children(agents.map(entry => this.row(entry, state, false, group.id)))
-              .when(tools.length > 0 && agents.length > 0, el => el.child(div().pl(30).pt(4).text_size(10).text_color(t.dim).child("Tools & terminals")))
-              .children(tools.map(entry => this.row(entry, state, false, group.id)))
-              .when(group.entries.length === 0, el => el.child(div().px(22).py(8).text_size(11).text_color(t.dim).whitespace_normal().child("Use … on a session to add it here."))));
+            .when(!collapsed, el => el.children(nested
+              ? sections.map(section => this.worktreeRow(section, state))
+              : group.entries.map(entry => this.row(entry, state, false, group.id)))
+              .when(group.entries.length === 0, el => el.child(div().px(22).py(8).text_size(11).text_color(t.dim).whitespace_normal().child("Use … on a tab to add it here."))));
         }))
         .when(ordered.length === 0, el => el.child(div().p(12).text_size(12).text_color(t.muted).child("Nothing needs your attention."))))
       .child(v_flex().p(11).gap(4).border_t(1).border_color(t.border).flex_none()
         .child(h_flex().gap(5).items_center()
           .child(div().px(5).py(2).rounded(4).bg(t.selected).text_color(t.accent).text_size(9).child("PREVIEW"))
-          .child(div().text_size(10).text_color(t.dim).child(this.drag?.active ? "Drop to move · Scroll to reach more · Esc cancels" : "Spaces and sessions stay unchanged")))
+          .child(div().text_size(10).text_color(t.dim).child(this.drag?.active ? "Drop to move · Scroll to reach more · Esc cancels" : "Tabs keep their original panes and splits")))
         .child(h_flex().justify_between()
           .child(this.button("original-spaces", "Spaces & machines", () => openOverlay({ mod: "spaces", kind: "dialog", width: 430, height: 580 })))
           .child(this.button("exit-work-groups", "Exit preview", () => run("layout.switch", { name: "taskwarrior-terminals" })))))
@@ -400,8 +550,9 @@ export default class WorkGroups extends View {
 
   render(cx) {
     const entries = this.entries(), state = this.state(), groups = workGroups(entries, state);
-    if (props()?.mode === "new" || props()?.mode === "rename") return this.groupDialog();
+    if (["new", "rename", "rename-worktree"].includes(props()?.mode)) return this.groupDialog();
     if (props()?.mode === "assign") return this.assignMenu(entries, state, groups);
+    if (props()?.mode === "jump") return this.quickJump();
     if (props()?.mode === "header") return this.header(entries, state, groups);
     return this.sidebar(entries, state, groups, cx);
   }

@@ -11,6 +11,7 @@ const navigationSource = (await readFile(new URL("../mods/board-navigation/main.
 function fixture({ agents = [], layout = "taskwarrior-terminals", checking = false, commands = [] } = {}) {
   const calls = [];
   const notifications = [];
+  const overlays = [];
   const Navigation = vm.runInNewContext(navigationSource, {
     View: class {},
     latestAttentionAgent,
@@ -20,12 +21,13 @@ function fixture({ agents = [], layout = "taskwarrior-terminals", checking = fal
     nextCommand: () => commands.length ? Promise.resolve(commands.shift()) : new Promise(() => {}),
     run: (command, args) => calls.push([command, JSON.parse(JSON.stringify(args))]),
     notify: notification => notifications.push(notification.title),
+    openOverlay: options => overlays.push(JSON.parse(JSON.stringify(options))),
     h_flex: element,
     theme: () => ({}),
     window: () => ({ platform: "linux" }),
     watchForkRequests() {},
   });
-  return { navigation: new Navigation(), calls, notifications };
+  return { navigation: new Navigation(), calls, notifications, overlays };
 }
 
 function element() {
@@ -122,6 +124,23 @@ test("the shown navigation receives toggle commands", async () => {
   navigation.init({}, { spawn: callback => callback() });
   await new Promise(setImmediate);
   assert.deepEqual(calls, [["layout.switch", { name: "work-groups-preview" }]]);
+});
+
+test("quick jump opens the tab/pane search overlay and Cmd+P keeps the shipped picker outside custom layouts", async () => {
+  const { navigation, overlays } = fixture({ commands: ["quick-jump"] });
+  navigation.init({}, { spawn: callback => callback() });
+  await new Promise(setImmediate);
+  assert.deepEqual(overlays, [{ mod: "work-groups", kind: "dialog", width: 620, height: 520, props: { mode: "jump" } }]);
+  const keys = JSON.parse(await readFile(new URL("../keys.json", import.meta.url), "utf8"));
+  assert.equal(keys.global["cmd-p"], "mod.open:picker");
+  assert.equal(keys.global["cmd-k"], "app.palette");
+  for (const name of ["work-groups-preview", "taskwarrior-board", "taskwarrior-terminals"]) {
+    assert.equal(keys[`layout:${name}`]["cmd-p"], "board-navigation.quick-jump");
+  }
+  assert.equal(keys.terminal?.["cmd-p"], undefined);
+  assert.equal(keys["layout:work-groups-preview"]["ctrl-tab"], "work-groups.next-tab");
+  assert.equal(keys["layout:work-groups-preview"]["ctrl-shift-tab"], "work-groups.prev-tab");
+  assert.equal(keys.global["ctrl-tab"], "tab.next");
 });
 
 test("the shortcuts reach shared navigation in all three layouts without terminal overrides", async () => {

@@ -1,6 +1,6 @@
 import { View } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, checking, nextCommand, notify, theme, run, shared, window } from "herdr";
+import { agents, checking, nextCommand, notify, theme, run, shared, window, openOverlay } from "herdr";
 import { latestAttentionAgent } from "./attention.js";
 import { watchForkRequests } from "./fork/watcher.js";
 
@@ -15,6 +15,7 @@ export default class BoardNavigation extends View {
         const command = await nextCommand();
         if (command === "attention") this.focusAttention();
         if (command === "toggle-view") this.toggleView();
+        if (command === "quick-jump") openOverlay({ mod: "work-groups", kind: "dialog", width: 620, height: 520, props: { mode: "jump" } });
       }
     });
   }

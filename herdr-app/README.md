@@ -15,6 +15,7 @@ Use the **Terminals | Tasks** tabs in the shared top bar. The shared navigation 
 - Click the short ID below a title to copy its full UUID. **Copied!** confirms the copy without opening or changing the task.
 - Scroll horizontally if opening details leaves too little room for every column.
 - Filter by list or search titles, projects, lists, and tags.
+- Press **Cmd+P** in a custom layout to search work groups, tabs, chat titles, and shells. **Enter** opens the result; **Escape** cancels. A specific pane match focuses that pane and keeps its tab's splits. The sidebar groups repositories across machines and separates their worktrees. Selecting a checkout shows only its tabs; **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle those tabs.
 - Click **Terminals** to open the work-groups terminal UI. Its **Exit preview** button still opens the original space/machine layout. Herdr's built-in layout stays unchanged.
 
 Annotations are shown in the task detail panel. Other fields remain in Taskwarrior and are preserved. Closing the panel or selecting another row discards unsaved field edits.

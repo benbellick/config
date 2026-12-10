@@ -1,48 +1,70 @@
-# Work preview
+# Repositories and worktrees
 
-An optional `work-groups-preview` layout for organizing live sessions across machines. It supports standalone conversations, repo groups, and broader work groups. Existing layouts, native spaces, tabs, terminals, and running programs stay intact.
+The `work-groups-preview` layout organizes work as **repository → worktree → tabs → panes**. Repositories span machines. Each checkout keeps its own working files, native tabs, and split layouts.
 
-## Try it
+```text
+substrait-rs
+  Main checkout                 Mac
+    [Agent] [Shell]
+  Main checkout                 workspace-benbellick
+    [Agent] [Neovim]
+  feat/boolean-operators        workspace-benbellick
+    [Agent + shell split]
+```
 
-Run `bash setup.sh` from the config repository to link the preview mod and layout. The **Terminals** tab opens this view. **Cmd+Shift+T** toggles between this view and **Tasks**. You can also select **Work groups preview** through the command palette. Click **Exit preview** to return to the original space/machine layout.
+## Use
 
-- **General Config** and **General DataDog Questions** start as direct top-level sessions. They share a bordered **General** section and have no collapsible group or nested tabs. Their placement can still be changed.
-- Other sessions default to their Git repo. Clones and worktrees with the same origin share a group across machines and native spaces. Sessions in different repos get separate groups even when they share a native space.
-- Click **+** to create a broader work group. Use **…** beside a session to assign it to that group. A group can contain sessions from any combination of repos and machines.
-- Click **✎** beside any group or the General heading to rename its preview label. This preserves its identity and membership, including automatic repo grouping. Names appear in the sidebar, header, and assignment menus. Cancel discards the edit.
-- Drag **⠿** beside a group heading to reorder groups. Drag a session's **⠿** to reorder it before or after another session, or drop it onto a group background to add it there. Drop onto **General** to make it standalone. General stays at the top; its sessions can be reordered.
-- Dragging shows a floating label and highlights the destination. Escape or releasing outside the list cancels. You can scroll while dragging, then move the pointer over the intended destination before releasing. Dropping into a collapsed group opens it. Dragging does not focus or send text to a terminal.
-- **Show at top level** makes any session standalone. **Use repo group** puts it under its detected repo. **Reset placement** restores its default, including standalone placement for the two general conversations.
-- Repo groups have a **REPO** label. Custom work groups have a **WORK** label. Grouped agents show their repo below their name; grouped tools show it beside their name. Full repo identity, folder, machine, and native space are available in tooltips.
-- Agents come first within each group. Related shells, editors, and review tools appear below them.
-- Click **○** to mark an agent unread. Click **●** to mark it read. Clicking its row or returning to it through native navigation also marks it read. Marking the selected agent unread keeps the flag until you explicitly read or revisit it.
-- Standalone sessions stay above the groups. Until manually ordered, blocked groups rise first, followed by groups with unread sessions, working groups, and idle groups. Dragged group and session order takes priority over automatic sorting and persists across reloads. Agents still remain above tools. **Needs you** filters to standalone sessions and groups that need attention.
-- The top strip lists the current group's sessions across machines. Selecting one focuses its exact native pane. Standalone conversations show their own title instead of group tabs.
-- **Spaces & machines** opens the original space controls when needed. Machine names remain secondary details.
+Run `bash setup.sh` from the config repository to link the mod and layout. **Terminals** opens this view. **Cmd+Shift+T** toggles between this view and **Tasks**. **Exit preview** opens the original space/machine layout.
 
-## Repo detection
+- Select a checkout in the sidebar. The top strip shows only its native tabs. Returning to a checkout restores its last selected tab, with a safe fallback if that tab closed.
+- **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle within that checkout. **Cmd+Shift+]** and **Cmd+Shift+[** do the same.
+- Expand **▸** beside a checkout to show its individual tabs in the sidebar. They retain unread controls, placement menus, and drag handles.
+- Click **✎ beside a worktree row** to rename that grouping. The label persists for that checkout and appears in the sidebar, header, and Go to work search. Repository and tab names, Git branches, and worktree paths stay the same. Copies on other machines keep their own labels.
+- **+** in the top strip and **Cmd+T** create a native tab where the current pane is working. **F2** or **… → Rename tab…** opens Herdr's tab-name prompt. Renaming changes the tab label without changing its Git branch or worktree path. Explicit tab names are preserved; unnamed tabs use their lead agent or terminal title.
+- **Cmd+W** closes the current tab and ends its terminals. **Cmd+Shift+W** closes the current pane.
+- Each top tab has a visible **○ / ●** read/unread toggle. Clicking it preserves focus and updates the checkout and repository counts. Right-click a tab or use **…** for placement controls and an additional read/unread action. Selecting a tab preserves its selected pane and complete split layout.
+- **General Config** and **General DataDog Questions** retain their standalone entries in the bordered **General** section.
+- **+** in the sidebar creates a custom work group. Groups can span repos and machines, with checkouts kept separate inside them. **Show at top level**, **Use repo group**, and **Reset placement** remain available for individual tabs.
+- **✎** renames repository/work-group labels or the General heading. Display names preserve underlying identities and membership.
+- Drag **⠿** to reorder groups or expanded tab rows, or move tabs between groups and General. This changes navigation placement and preserves the checkout and running processes. The floating preview and destination highlight show the target. Escape or an outside drop cancels.
+- Unread and attention indicators combine the checkout's tabs and their panes. Opening a tab marks its panes read. Manual unread remains until that tab opens or focus returns through native navigation. **Needs you** shows groups needing attention.
+- **Spaces & machines** opens the original space controls. Machine badges remain visible on checkout rows; full paths are in tooltips.
 
-The sidebar runs read-only `git rev-parse --git-common-dir` and `git config --get remote.origin.url` queries in each session's folder on its own machine. Up to three folders are checked at once. Results are cached for one minute and shared with the header and menus. New folders are checked on a two-second timer. Failed lookups retry after ten seconds and preserve the last known result.
+## Checkout identity
 
-SSH and HTTPS origins normalize to the same identity. Credentials and URL query strings are removed before results are stored. Repos without a recognizable remote origin use their machine and common Git directory as identity. Those repos share a group with their local linked worktrees; identical folder names on different machines remain separate.
+Canonical origin URLs identify repositories across machines. Each worktree uses its **machine, repository, and absolute Git worktree root** as its identity.
 
-Before lookup finishes, or when a folder is outside Git, its native space name supplies the fallback group. Unavailable lookups are shown as unavailable. Explicit custom groups and assignments from the first, space-based preview are preserved.
+- Tabs in different native spaces share a checkout section when their machine and worktree root match. Nested working directories resolve to that same root.
+- Separate clones and worktrees remain distinct, including matching paths on different machines or matching branch names. Checkouts with duplicate names on one machine include their paths in the label.
+- **Main checkout** means the original checkout of a clone. Its current branch appears underneath, including when that branch is a feature branch.
+- Linked worktrees use their branch name. Detached checkouts show their folder and short revision. Switching branches keeps the checkout identity and saved tab selection.
+- A native tab whose panes span multiple detected worktrees stays intact under **Mixed worktrees**. Its tooltip lists the roots.
+- Tabs without Git metadata remain usable under their native space fallback. Repository lookups that lack worktree metadata show **Worktree unavailable** until discovery succeeds.
 
-## Boundaries
+A bounded background lookup runs Git in each pane's live working directory on its own machine. The Git common directory joins linked worktrees at the repository level when no origin exists. SSH and HTTPS forms of the same origin match; credentials and query strings are removed before storage. Branch metadata refreshes with the existing repository cache, up to once per minute. Fresh legacy cache entries are upgraded without waiting for expiry.
 
-This prototype changes navigation and attention display. It does not move sessions, choose a machine for new work, start agents, synchronize files, change Git state, or combine remote terminals into a physical split. Selecting a session still shows its native tab and splits. A newly created session follows its detected repo unless assigned elsewhere.
+## Quick jump
 
-Group labels, manual group/session order, assignments, and unread flags are stored through Herdr's shared-state API under `work-groups.preview.v1`. A `null` assignment means standalone; an absent assignment uses the default. Repo metadata is cached separately under `work-groups.repositories.v1`. Both are local to this Herdr configuration. Other layouts keep their existing attention display. Manual unread does not yet change Cmd+Shift+A or native notifications. Exiting the preview does not delete its preferences.
+**Cmd+P** or **⌕** opens **Go to work**. Search group names, worktree names, branches, paths, native tab names, chat titles, shell names, programs, terminal addresses, and machines.
 
-Pi sessions with a valid tracking label use their conversation ID and machine as identity, so a new conversation in the same terminal does not inherit unread flags. Other sessions use their qualified terminal address and core process ID. Only currently listed panes are shown; this is not a saved-session archive.
+- An empty query lists one result per native tab, including General.
+- Results include a group/worktree/tab breadcrumb. Group, worktree, or tab matches open the existing tab with its selected pane. A query matching exactly one pane focuses that pane and keeps its tab's splits.
+- **↑/↓**, **Home**, and **End** select results. **Enter** opens one. **Escape** cancels. Search never starts programs or sends terminal text.
+- This search replaces **Cmd+P** only in the three custom layouts. Shipped layouts retain their picker. **Cmd+K** and **Cmd+Shift+P** retain the command palette, which also includes **Go to work**.
 
-`setup.sh` links the preview alongside the existing layouts. It stays optional and does not replace them. PR panel and review controls can be included by a locally extended layout; they are not required by this preview.
+## Persistence and safety
 
-## Checks
+Navigation preserves native spaces, tabs, splits, processes, working directories, and machine routing. Repository discovery is read-only. Existing terminals are never relocated and files are never synchronized.
+
+Labels, ordering, assignments, attention, and last-selected checkout tabs use Herdr shared state under `work-groups.preview.v1`. Repository/worktree metadata uses `work-groups.repositories.v1`. Existing per-session placement and order remain readable. A split tab follows its lead agent's prior assignment when pane assignments differ; an explicit tab assignment takes precedence. Unused legacy preferences remain stored.
+
+Tab actions recheck the representative session. Checkout actions resolve the current section again before selection, and specific quick-jump pane targets check session/process identity. Stale targets produce a notice without redirecting focus. Manual unread does not change Cmd+Shift+A or native notifications. Exiting the view retains its preferences.
+
+## Check
 
 ```sh
-node --test herdr-app/tests/work-groups*.test.js
+node --test herdr-app/tests/work-groups*.test.js herdr-app/tests/work-tabs.test.js herdr-app/tests/work-jump.test.js herdr-app/tests/worktree-groups.test.js
 herdr-app check ~/.config/herdr-app/mods/work-groups
 ```
 
-Tests cover renaming, persistent drag ordering, cross-section moves, cancelled and stale drops, standalone placement, repo defaults, multi-repo work groups, remote query routing, origin normalization, exact pane focus, read/unread transitions, saved assignments, stale session clicks, duplicate views, and checks without writes. Git integration tests use an isolated temporary repo. The tests do not start agents, send prompts, or change existing repos.
+Tests cover cross-machine repository groups, machine-qualified worktrees, split preservation, branch/detached transitions, checkout selection and cycling, quick jump, stale actions, legacy preferences, attention, drag/drop, renaming, and checks without writes. Git integration tests create and remove an isolated temporary repository, clone, and linked worktree. They leave existing repositories and sessions untouched.

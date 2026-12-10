@@ -62,6 +62,19 @@
     "ctrl-8": "space.select:8",
     "ctrl-9": "space.select:9"
   },
+  "layout:work-groups-preview": {
+    "cmd-p": "board-navigation.quick-jump",
+    "ctrl-tab": "work-groups.next-tab",
+    "ctrl-shift-tab": "work-groups.prev-tab",
+    "cmd-shift-]": "work-groups.next-tab",
+    "cmd-shift-[": "work-groups.prev-tab"
+  },
+  "layout:taskwarrior-board": {
+    "cmd-p": "board-navigation.quick-jump"
+  },
+  "layout:taskwarrior-terminals": {
+    "cmd-p": "board-navigation.quick-jump"
+  },
   "terminal": {
     "cmd-f": "terminal.search",
     "cmd-a": "terminal.select_all",
