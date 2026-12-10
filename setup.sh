@@ -52,4 +52,6 @@ link_config "$config_dir/.taskrc" "$HOME/.taskrc"
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
   link_config "$config_dir/.aerospace.toml" "$HOME/.aerospace.toml"
+elif [[ "$(uname -s)" == "Linux" ]]; then
+  link_config "$config_dir/herdr-core/config.toml" "${XDG_CONFIG_HOME:-$HOME/.config}/herdr-core/config.toml"
 fi
