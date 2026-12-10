@@ -1,27 +1,35 @@
 import { View } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, checking, nextCommand, notify, theme, run, shared, window, openOverlay } from "herdr";
+import { agents, checking, nextCommand, notify, theme, run, shared, setShared, window, openOverlay } from "herdr";
 import { latestAttentionAgent } from "./attention.js";
 import { watchForkRequests } from "./fork/watcher.js";
 
-const terminalLayout = "work-groups-preview";
+const terminalLayoutKey = "repo-spaces.return-layout";
 
 export default class BoardNavigation extends View {
   init(_props, cx) {
     this.forkRequests = new Set();
     if (checking()) return;
+    const active = shared("layout");
+    if (["repo-spaces", "work-groups-preview", "taskwarrior-terminals"].includes(active)) setShared(terminalLayoutKey, active);
     cx.spawn(async () => {
       for (;;) {
         const command = await nextCommand();
         if (command === "attention") this.focusAttention();
         if (command === "toggle-view") this.toggleView();
-        if (command === "quick-jump") openOverlay({ mod: "work-groups", kind: "dialog", width: 620, height: 520, props: { mode: "jump" } });
+        if (command === "quick-jump") openOverlay({ mod: this.terminalLayout() === "repo-spaces" ? "repo-spaces" : "work-groups", kind: "dialog", width: 620, height: 520, props: { mode: "jump" } });
       }
     });
   }
 
+  terminalLayout() {
+    const active = shared("layout"), saved = shared(terminalLayoutKey);
+    if (active === "repo-spaces" || saved === "repo-spaces") return "repo-spaces";
+    return "work-groups-preview";
+  }
+
   toggleView() {
-    run("layout.switch", { name: shared("layout") === "taskwarrior-board" ? terminalLayout : "taskwarrior-board" });
+    run("layout.switch", { name: shared("layout") === "taskwarrior-board" ? this.terminalLayout() : "taskwarrior-board" });
   }
 
   focusAttention() {
@@ -31,7 +39,7 @@ export default class BoardNavigation extends View {
       return;
     }
     if (shared("layout") === "taskwarrior-board") {
-      run("layout.switch", { name: terminalLayout });
+      run("layout.switch", { name: this.terminalLayout() });
     }
     run("agent.focus", { terminal: agent.address });
   }
@@ -39,7 +47,7 @@ export default class BoardNavigation extends View {
   render(cx) {
     watchForkRequests(this.forkRequests, cx);
     const t = theme();
-    const activeLayout = shared("layout");
+    const activeLayout = shared("layout"), terminalLayout = this.terminalLayout();
     const tabs = [
       { label: "Terminals", layout: terminalLayout },
       { label: "Tasks", layout: "taskwarrior-board" },

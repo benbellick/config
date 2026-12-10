@@ -23,6 +23,26 @@ Annotations are shown in the task detail panel. Other fields remain in Taskwarri
 
 The list refreshes after writes and every ten seconds while Herdr is visible. Refresh preserves the selected sort and Done expansion. **Refresh** loads CLI changes immediately. Errors keep the last loaded tasks visible. Completion and status actions reread the task before writing, so newly waiting or recurring tasks retain their safeguards.
 
+## Repo spaces
+
+Select **Repo spaces** in the layout switcher (Cmd+Shift+L). Its sidebar shows machines, Pi session roots, and named spaces. Each space keeps its native tabs and split panes. **General Config** and **General Datadog Questions** stay in a separate section above the folder groups. The old work-groups and terminal layouts remain available.
+
+- Click **+ folder** beside a machine and enter an absolute path or `~/...` on that machine. The folder must exist. Adding it does not start a terminal.
+- Click **+** beside a session root, name the space, and choose **Start Pi**. Pi starts there with no prompt.
+- Use **+** in the tab bar or **Cmd+T** to open a shell in the current Pi session root. Run `pi` there when needed. **Cmd+N** opens the new-space form for that root.
+- Click **PRs** in the tab bar to show or hide the current Pi conversation's saved PR links. The assistant maintains these links. This view leaves file browsing and changes to your editor.
+- Use **Cmd+P** to find spaces by name, machine, or Pi session root. Click the pencil to rename a space.
+- Click **○ / ●** on a tab, space, or General session to toggle unread status without opening it. Space controls apply to their tabs, and folder headers show unread tab counts. Opening a tab marks it read. Manual unread marks stay until you open it or mark it read; another completed turn makes it unread again.
+- **Terminals | Tasks**, **Cmd+Shift+T**, and the attention shortcut return to this layout after visiting Tasks.
+
+Grouping uses `session.cwd` published by the Pi session-link extension, checked against the live foreground process. This is Pi's root directory for the conversation. Tool working directories and worktree-pool commands do not change it. Worktree use remains optional and follows each repo's instructions. Herdr does not acquire, release, or inspect worktrees in this view.
+
+Existing sessions are regrouped without moving, restarting, or changing their histories. Legacy spaces with different Pi roots in separate tabs appear under each root. A split tab stays together under its first tracked Pi root. Shell tabs inherit a space's root when it has exactly one known root. Missing or stale session metadata appears under **Pi session root unavailable**; reload the Pi session-link extension to publish it. The sidebar reveals the selected root automatically.
+
+Unread marks share the existing `work-groups.preview.v1` attention state, so marks carry over between layouts. Other work-group settings remain unchanged.
+
+General shortcuts focus their existing exact panes and recheck process and conversation identity. Their native spaces remain accessible in folder groups when they also contain other tabs. Offline machines stay visible and cannot launch new spaces. Extra empty folder groups persist in Herdr's shared UI state under `repo-spaces.v1`.
+
 ## Attention shortcut
 
 Press **Cmd+Shift+A** in either custom layout to focus the most recently changed open agent whose status is blocked or done. Working and idle agents are skipped. It uses Herdr's live agent list across local and remote spaces, preserves the terminal address, and leaves the sidebar's sort order unchanged.
@@ -72,7 +92,7 @@ This version supports local Pi conversations. Resume checks the saved file's hea
 
 ## Files
 
-The `mods/taskwarrior-board/`, `mods/board-navigation/`, and `mods/work-groups/` folders, `keys.json`, and custom layout files are linked into `~/.config/herdr-app/`. `../setup.sh` recreates those links without replacing existing paths. Herdr's generated files and runtime state remain outside this repository.
+The `mods/taskwarrior-board/`, `mods/board-navigation/`, `mods/repo-spaces/`, `mods/session-prs/`, and `mods/work-groups/` folders, `keys.json`, and custom layout files are linked into `~/.config/herdr-app/`. `../setup.sh` recreates those links without replacing existing paths. Herdr's generated files and runtime state remain outside this repository.
 
 If an edit through a symlink does not hot-reload, switch to another layout and back.
 
@@ -85,6 +105,7 @@ cd ~/config/herdr-app
 npm test
 herdr-app check ~/.config/herdr-app/mods/taskwarrior-board
 herdr-app check ~/.config/herdr-app/mods/board-navigation
+herdr-app check ~/.config/herdr-app/mods/repo-spaces
 ```
 
 Task-list tests cover sorting, completion and reopening, priority drafts, status changes, and preservation of other fields. Navigation tests cover the terminal/task toggle and attention routing. Tests exercise the adapter against an isolated temporary Taskwarrior database, the Pi lifecycle hook, and session opening with stubbed Herdr commands. Fork tests cover exact local and workspace routing, process replacement, atomic claims, and duplicate requests without starting agents. They do not write to your real tasks or start Pi processes. Node and Taskwarrior must be installed; there are no npm dependencies. Herdr runs the board JavaScript itself and uses a small Node helper to read only the saved session header.

@@ -8,7 +8,7 @@ const navigationSource = (await readFile(new URL("../mods/board-navigation/main.
   .replace(/^import .+;\n/gm, "")
   .replace("export default class BoardNavigation", "class BoardNavigation") + "\nBoardNavigation;";
 
-function fixture({ agents = [], layout = "taskwarrior-terminals", checking = false, commands = [] } = {}) {
+function fixture({ agents = [], layout = "taskwarrior-terminals", checking = false, commands = [], returnLayout } = {}) {
   const calls = [];
   const notifications = [];
   const overlays = [];
@@ -16,7 +16,8 @@ function fixture({ agents = [], layout = "taskwarrior-terminals", checking = fal
     View: class {},
     latestAttentionAgent,
     agents: () => agents,
-    shared: () => layout,
+    shared: key => key === "layout" ? layout : returnLayout,
+    setShared: (_key, value) => { returnLayout = value; },
     checking: () => checking,
     nextCommand: () => commands.length ? Promise.resolve(commands.shift()) : new Promise(() => {}),
     run: (command, args) => calls.push([command, JSON.parse(JSON.stringify(args))]),
@@ -142,6 +143,33 @@ test("quick jump opens the tab/pane search overlay and Cmd+P keeps the shipped p
     assert.equal(keys["layout:work-groups-preview"][shortcut], undefined);
   }
   assert.equal(keys.global["ctrl-tab"], "tab.next");
+});
+
+test("repo spaces stays selected across Tasks, attention routing, and space search", async () => {
+  const { navigation, calls } = fixture({ layout: "taskwarrior-board", returnLayout: "repo-spaces", agents: [agent("remote/t1", "done", 1)] });
+  navigation.toggleView();
+  navigation.focusAttention();
+  assert.deepEqual(calls, [
+    ["layout.switch", { name: "repo-spaces" }],
+    ["layout.switch", { name: "repo-spaces" }],
+    ["agent.focus", { terminal: "remote/t1" }],
+  ]);
+  const current = fixture({ layout: "repo-spaces", commands: ["quick-jump"] });
+  current.navigation.init({}, { spawn: callback => callback() });
+  await new Promise(setImmediate);
+  assert.equal(current.overlays[0].mod, "repo-spaces");
+  const oldView = fixture({ layout: "work-groups-preview", returnLayout: "repo-spaces" });
+  oldView.navigation.init({}, { spawn: callback => callback() });
+  assert.equal(oldView.navigation.terminalLayout(), "work-groups-preview");
+});
+
+test("repo spaces keys start spaces and tabs through the fixed-folder launcher", async () => {
+  const keys = JSON.parse(await readFile(new URL("../keys.json", import.meta.url), "utf8"));
+  assert.equal(keys["layout:repo-spaces"]["cmd-n"], "repo-spaces.new-space");
+  assert.equal(keys["layout:repo-spaces"]["cmd-t"], "repo-spaces.new-tab");
+  assert.equal(keys["layout:repo-spaces"]["cmd-p"], "board-navigation.quick-jump");
+  const source = await readFile(new URL("../layouts/repo-spaces.json", import.meta.url), "utf8");
+  assert.match(source, /"mod": "board-navigation"/);
 });
 
 test("the shortcuts reach shared navigation in all three layouts without terminal overrides", async () => {

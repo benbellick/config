@@ -62,6 +62,11 @@
     "ctrl-8": "space.select:8",
     "ctrl-9": "space.select:9"
   },
+  "layout:repo-spaces": {
+    "cmd-p": "board-navigation.quick-jump",
+    "cmd-n": "repo-spaces.new-space",
+    "cmd-t": "repo-spaces.new-tab"
+  },
   "layout:work-groups-preview": {
     "cmd-p": "board-navigation.quick-jump"
   },
