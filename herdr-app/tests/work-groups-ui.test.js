@@ -437,17 +437,8 @@ test("a split tab stays one item in the sidebar and top strip, and selecting it 
   assert.match(text(sidebar), /2 panes/);
 });
 
-test("tab cycling stays in the active checkout and preserves split layouts", () => {
-  const { view, cx } = fixture({ mode: "header" }, false, model => {
-    model.spaces[0].tabs.push({ id: "tab3", name: "3" });
-    model.panes.push({ pane: "p3", tab: "tab3", terminal: "t3", name: "Third", program: { agent: true } });
-    model.terminals.push({ address: "t3", pid: 30 });
-    model.agents.push({ pane: "p3", status: "idle", seq: 1 });
-  });
-  view.cycleTab(1, cx);
-  view.cycleTab(-1, cx);
-  assert.deepEqual(model.commands, [["tab.select", { id: "tab3" }], ["tab.select", { id: "tab3" }]]);
-  model.commands = [];
+test("the top-strip plus uses Herdr's native new-tab action", () => {
+  const { view, cx } = fixture({ mode: "header" });
   click(view.render(cx), "new-group-tab", cx);
   assert.deepEqual(model.commands, [["tab.new", undefined]]);
 });
@@ -509,7 +500,7 @@ test("worktree rename cancel discards drafts and stale checkouts cannot be renam
   assert.deepEqual(model.commands, []);
 });
 
-test("the repo sidebar shows checkouts across machines while the top strip and cycling use only one checkout", () => {
+test("the repo sidebar shows checkouts across machines while the top strip shows only one checkout", () => {
   const { view, cx } = fixture(null, false, installCheckouts);
   const root = view.render(cx);
   const group = workGroups(view.entries(), view.state())[0], sections = worktreeGroups(group);
@@ -529,8 +520,6 @@ test("the repo sidebar shows checkouts across machines while the top strip and c
   assert.ok(byId(header, "group-tab-second"));
   assert.equal(byId(header, "group-tab-feature"), undefined);
   assert.equal(byId(header, "group-tab-remote/p2"), undefined);
-  view.cycleTab(1, cx);
-  assert.deepEqual(model.commands.pop(), ["tab.select", { id: "second-tab" }]);
   click(header, "active-tab-menu", cx);
   assert.equal(model.overlays.at(-1).props.entryKey, view.entries()[0].key);
 });

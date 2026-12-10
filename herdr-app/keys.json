@@ -63,11 +63,7 @@
     "ctrl-9": "space.select:9"
   },
   "layout:work-groups-preview": {
-    "cmd-p": "board-navigation.quick-jump",
-    "ctrl-tab": "work-groups.next-tab",
-    "ctrl-shift-tab": "work-groups.prev-tab",
-    "cmd-shift-]": "work-groups.next-tab",
-    "cmd-shift-[": "work-groups.prev-tab"
+    "cmd-p": "board-navigation.quick-jump"
   },
   "layout:taskwarrior-board": {
     "cmd-p": "board-navigation.quick-jump"

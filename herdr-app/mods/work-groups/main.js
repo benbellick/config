@@ -48,7 +48,6 @@ export default class WorkGroups extends View {
         for (;;) {
           const command = await nextCommand();
           if (command === "new-group") this.newGroup();
-          if (command === "next-tab" || command === "prev-tab") this.cycleTab(command === "next-tab" ? 1 : -1, cx);
           if (command === "mark-unread" || command === "mark-read") {
             const entry = this.entries().find(entry => entry.focused && entry.isAgent);
             if (entry) {
@@ -127,17 +126,6 @@ export default class WorkGroups extends View {
     const entry = current.entries.find(entry => entry.focused)
       || current.entries.find(entry => entry.key === state.selectedTabs[section.id]) || current.entries[0];
     this.open(entry, cx);
-  }
-
-  cycleTab(direction, cx) {
-    const entries = this.entries(), state = this.state(), active = entries.find(entry => entry.focused);
-    if (!active) return;
-    const group = workGroups(entries, state).find(group => group.entries.some(entry => entry.key === active.key));
-    const tabs = worktreeGroups(group).find(section => section.id === active.worktree.id)?.entries
-      || standaloneSessions(entries, state).filter(entry => entry.worktree.id === active.worktree.id);
-    if (tabs.length < 2) return;
-    const index = tabs.findIndex(entry => entry.key === active.key);
-    this.open(tabs[(index + direction + tabs.length) % tabs.length], cx);
   }
 
   jumpRows() {

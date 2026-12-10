@@ -17,7 +17,6 @@ substrait-rs
 Run `bash setup.sh` from the config repository to link the mod and layout. **Terminals** opens this view. **Cmd+Shift+T** toggles between this view and **Tasks**. **Exit preview** opens the original space/machine layout.
 
 - Select a checkout in the sidebar. The top strip shows only its native tabs. Returning to a checkout restores its last selected tab, with a safe fallback if that tab closed.
-- **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle within that checkout. **Cmd+Shift+]** and **Cmd+Shift+[** do the same.
 - Expand **▸** beside a checkout to show its individual tabs in the sidebar. They retain unread controls, placement menus, and drag handles.
 - Click **✎ beside a worktree row** to rename that grouping. The label persists for that checkout and appears in the sidebar, header, and Go to work search. Repository and tab names, Git branches, and worktree paths stay the same. Copies on other machines keep their own labels.
 - **+** in the top strip and **Cmd+T** create a native tab where the current pane is working. **F2** or **… → Rename tab…** opens Herdr's tab-name prompt. Renaming changes the tab label without changing its Git branch or worktree path. Explicit tab names are preserved; unnamed tabs use their lead agent or terminal title.
@@ -67,4 +66,4 @@ node --test herdr-app/tests/work-groups*.test.js herdr-app/tests/work-tabs.test.
 herdr-app check ~/.config/herdr-app/mods/work-groups
 ```
 
-Tests cover cross-machine repository groups, machine-qualified worktrees, split preservation, branch/detached transitions, checkout selection and cycling, quick jump, stale actions, legacy preferences, attention, drag/drop, renaming, and checks without writes. Git integration tests create and remove an isolated temporary repository, clone, and linked worktree. They leave existing repositories and sessions untouched.
+Tests cover cross-machine repository groups, machine-qualified worktrees, split preservation, branch/detached transitions, checkout selection, quick jump, stale actions, legacy preferences, attention, drag/drop, renaming, and checks without writes. Git integration tests create and remove an isolated temporary repository, clone, and linked worktree. They leave existing repositories and sessions untouched.

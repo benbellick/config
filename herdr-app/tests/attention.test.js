@@ -138,8 +138,9 @@ test("quick jump opens the tab/pane search overlay and Cmd+P keeps the shipped p
     assert.equal(keys[`layout:${name}`]["cmd-p"], "board-navigation.quick-jump");
   }
   assert.equal(keys.terminal?.["cmd-p"], undefined);
-  assert.equal(keys["layout:work-groups-preview"]["ctrl-tab"], "work-groups.next-tab");
-  assert.equal(keys["layout:work-groups-preview"]["ctrl-shift-tab"], "work-groups.prev-tab");
+  for (const shortcut of ["ctrl-tab", "ctrl-shift-tab", "cmd-shift-]", "cmd-shift-["]) {
+    assert.equal(keys["layout:work-groups-preview"][shortcut], undefined);
+  }
   assert.equal(keys.global["ctrl-tab"], "tab.next");
 });
 
