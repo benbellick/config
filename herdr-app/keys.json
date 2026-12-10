@@ -15,6 +15,7 @@
     "cmd-]": "agent.next",
     "cmd-[": "agent.prev",
     "cmd-shift-a": "board-navigation.attention",
+    "cmd-shift-t": "board-navigation.toggle-view",
     "cmd-shift-l": "layout.switch",
     "cmd-n": "space.new",
     "cmd-p": "mod.open:picker",
@@ -60,6 +61,20 @@
     "ctrl-7": "space.select:7",
     "ctrl-8": "space.select:8",
     "ctrl-9": "space.select:9"
+  },
+  "layout:repo-spaces": {
+    "cmd-p": "board-navigation.quick-jump",
+    "cmd-n": "repo-spaces.new-space",
+    "cmd-t": "repo-spaces.new-tab"
+  },
+  "layout:work-groups-preview": {
+    "cmd-p": "board-navigation.quick-jump"
+  },
+  "layout:taskwarrior-board": {
+    "cmd-p": "board-navigation.quick-jump"
+  },
+  "layout:taskwarrior-terminals": {
+    "cmd-p": "board-navigation.quick-jump"
   },
   "terminal": {
     "cmd-f": "terminal.search",
