@@ -2,6 +2,16 @@
 
 The shell sets `PI_CODING_AGENT_DIR` to `~/config/ai/pi`. Extensions in `extensions/*.ts` load through `settings.json`.
 
+## Direnv for agent shell commands
+
+The `direnv.ts` extension wraps Pi's Bash tool with its built-in execution backend. Each command refreshes direnv for the tool's working directory. Successful `cd` calls also refresh it, so `cd /path/to/repo && make test` uses that repo's approved environment. Leaving a directory unloads its environment. Commands keep Pi's normal streaming, truncation, timeout, and cancellation behavior.
+
+Install `direnv` on each machine where Pi runs. Approve each `.envrc` yourself with `direnv allow`. The extension keeps direnv's normal blocked-file behavior and error messages. It never grants approval. If direnv is missing, Bash commands run normally.
+
+The environment applies only to the command's shell and its children. Pi's own environment and extension `pi.exec` calls stay unchanged. The hook handles ordinary `cd` calls in the Bash tool. Separately launched shells, `builtin cd`, `pushd`, and `popd` do not trigger this hook. Typed `!` and `!!` commands retain Pi's existing behavior.
+
+Once this extension is in your active config, run `/reload` in an existing Pi session. New sessions load it automatically.
+
 ## Undo a conversation turn
 
 Run `/reload` once in an existing Pi session to load the command. New sessions load it automatically.
@@ -30,4 +40,4 @@ Wait for Pi to finish and clear queued prompts before forking. Plain SSH session
 node --test ai/pi/tests/*.test.mjs
 ```
 
-Run from the config repository root. Tests use the installed Pi package and isolated session histories. They do not run a model or modify your saved conversations.
+Run from the config repository root. Tests use the installed Pi package and isolated session histories. Direnv tests use temporary projects and a separate approval store; install `direnv` to run them. They do not run a model or modify your saved conversations.
