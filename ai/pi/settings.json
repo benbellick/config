@@ -1,7 +1,7 @@
 {
   "lastChangelogVersion": "0.87.1",
-  "defaultProvider": "ai-gw-openai",
-  "defaultModel": "openai/gpt-6-sol",
+  "defaultProvider": "ai-gw-google",
+  "defaultModel": "gemini-4-neon",
   "defaultThinkingLevel": "medium",
   "packages": [
     "npm:pi-web-access@0.10.7",
