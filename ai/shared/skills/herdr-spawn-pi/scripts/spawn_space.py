@@ -100,6 +100,7 @@ def main() -> int:
     sp.add_argument("--label", required=True, help="Sidebar space title in Herdr.app")
     sp.add_argument("--cwd", required=True, help="Main repository directory for Pi and sidebar grouping")
     sp.add_argument("--folder", help="Override sidebar folder (defaults to --cwd)")
+    sp.add_argument("--model", default="gemini-4-neon", help="Pi model passed to --model (default: gemini-4-neon)")
     sp.add_argument("--extra-label", action="append", default=[], help="Extra hc label key=value")
     sp.add_argument("--prompt", help="Initial prompt to send once Pi is idle")
     sp.add_argument("--prompt-file", help="Path to a file containing the initial prompt")
@@ -149,6 +150,8 @@ def main() -> int:
         run_cmd.extend(["--label", kv])
     run_cmd.extend(env_args)
     run_cmd.append(pi_bin)
+    if args.model:
+        run_cmd.extend(["--model", args.model])
 
     term = json.loads(subprocess.check_output(run_cmd, text=True))
     addr = term["address"]

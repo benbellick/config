@@ -18,7 +18,7 @@ Opens a draft pull request on GitHub using the `gh` CLI. Ensures the PR title fo
    - If no matching issue is found, inform the user and proceed without an issue reference.
 4. **Draft the PR title**: Use semantic commit format matching the project's conventions (see Style section below). If the associated issue is a Jira issue, prefix the title with the issue key like `[QSEM-123] fix: handle invalid input`.
 5. **Draft the PR body**: Keep it concise and focus on why the change is needed (see Style section below). Include `Closes #<number>` if there is an associated GitHub issue.
-6. **Create the PR**: Run `gh pr create --draft` with the title and body.
+6. **Create the PR**: Run `gh pr create --draft --body-file -` (using real newlines, never literal `\n` escape sequences in `--body`). When including a Retriever SQL reproduction, generate a clickable Pup URL with `retriever-cli link` instead of pasting raw `retriever-cli` commands.
 7. **Return the PR URL** to the user.
 
 ## PR Style
