@@ -46,6 +46,8 @@ Write prose, not templates. Do NOT use section headers like `## Summary`, `## Te
 
 Assume reviewers know the repository well, but do not know the specific issue or failure mode this branch addresses. The body should primarily explain why the change is needed: what problem was encountered, what made the old behavior insufficient or incorrect, and what outcome the PR is intended to produce.
 
+When the investigation includes concrete evidence such as APM traces, On-Call pages, monitors, notebooks, dashboards, or Slack threads, include inline links to those artifacts in the PR body so reviewers can verify the failure mode directly.
+
 Only describe what changed when it helps explain the why. Mention implementation details if they are surprising, non-obvious, or important for reviewers to evaluate the approach. Avoid restating the diff or listing routine code changes.
 
 Do not add a testing or validation summary, including prose such as `Validated with ...`. CI and the PR checks already communicate routine validation. Mention validation evidence only when it is essential to explain the change or a non-obvious compatibility decision, and include it inline rather than under a separate section.
