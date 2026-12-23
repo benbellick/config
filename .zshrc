@@ -38,6 +38,7 @@ alias ws='ssh -tt workspace-benbellick "tmux new -A -s main"'
 
 alias pupp='pup --org prod'
 alias pups='DD_SITE=ddstaging.datadoghq.com pup --org staging'
+alias p='pi'
 
 #use direnv
 # eval "$(direnv hook zsh)"
