@@ -1,6 +1,73 @@
 # Pi configuration
 
-The shell sets `PI_CODING_AGENT_DIR` to `~/config/ai/pi`. Extensions in `extensions/*.ts` load through `settings.json`.
+Without a profile, Pi uses `~/config/ai/pi` directly. A named profile uses `~/config/ai/pi/.generated/<name>`.
+
+## Machine configuration
+
+Run setup from the repository root with Python 3.9 or newer and Git installed:
+
+```sh
+./setup.sh                 # Reuse the saved selection; first run uses the base directory
+./setup.sh --profile=work  # Generate and select a profile
+./setup.sh --profile=none  # Return to the base directory; generate nothing
+```
+
+Setup discovers profiles from the directories under `ai/pi/profiles/`. Add a directory to add a profile. Its files override base files at the same relative paths:
+
+```text
+ai/pi/
+├── settings.json
+├── pi-blackhole/pi-blackhole-config.json
+└── profiles/work/
+    ├── settings.json
+    └── pi-blackhole/pi-blackhole-config.json
+```
+
+New files and nested directories work the same way. A profile file without a matching base file is included as-is. No Python changes are needed.
+
+Setup remembers the selection in the ignored `ai/pi/.setup-profile` file. Reload your shell with `source ~/.zshrc` before starting Pi. The shell sets `PI_CODING_AGENT_DIR` to the selected directory. Hosts that do not load this shell configuration must set that variable themselves.
+
+## Overlay rules
+
+- JSON objects merge recursively.
+- JSON arrays append profile entries to base entries.
+- Other JSON values replace the base value.
+- Other file types replace the whole file when the profile supplies one.
+
+The same rules apply to every file. There are no settings-specific merge rules or path rewrites. Paths outside the agent directory use `~/...` in the configuration so they work from both base and profile directories.
+
+Inherited JSON files are written as separate files so Pi can update them without changing the base. Other inherited files link to the source, keeping shared resources and their imports in their original locations. To customize one of those files for a profile, add a replacement at the matching profile path.
+
+## Source files and local state
+
+Setup inherits tracked files and non-ignored new files under `ai/pi/`, excluding `profiles/` and `.generated/`. Git's ignore rules keep credentials, sessions, caches, and other local state out of the source set. Keep new runtime files ignored as well.
+
+Regeneration overwrites generated config files. Keep durable profile changes in `profiles/<name>/`. Setup records generated filenames in `.generated/<name>/.generated-files.json` so it can remove obsolete files without deleting unrelated profile state.
+
+Base and profiles have separate credentials and history. Setup does not copy ignored state or migrate logins. Switching back to base leaves profile directories intact. There are no automatic backups.
+
+Base setup does not rewrite configuration. Settings changed through Pi persist normally in the base files. If profile generation is interrupted, rerun setup with that profile selected.
+
+## Current work profile
+
+The base MCP list is empty. The eight current servers, including Gmail, Google Workspace, Atlassian, and Slack, live in `profiles/work/mcp.json`. Set `"enabled": false` on an entry to disable it.
+
+Work adds SQL/Substrait and other work skills, plus the two local Datadog packages. Skills use Pi's normal `skills` setting; an entry such as `"-~/config/ai/shared/skills/draft-pr"` excludes a base skill.
+
+Work inherits Blackhole's base settings. Model overrides belong in `profiles/work/pi-blackhole/pi-blackhole-config.json`, for example:
+
+```json
+{
+  "observerModel": {
+    "provider": "your-work-provider",
+    "id": "your-worker-model"
+  }
+}
+```
+
+`reflectorModel` and `dropperModel` work the same way. Unchanged fields remain inherited.
+
+Project settings, package-provided skills, and Pi's other discovery locations still apply. Blackhole's project, environment, and session overrides also remain effective.
 
 ## Undo a conversation turn
 
@@ -20,4 +87,10 @@ Changes apply on machines with this version of the configuration. Existing remot
 node --test ai/pi/tests/*.test.mjs
 ```
 
-Run from the config repository root. Tests use the installed Pi package and isolated session histories. They do not run a model or modify your saved conversations.
+Run from the config repository root. Extension tests use the installed Pi package and isolated session histories. They do not run a model or modify your saved conversations.
+
+Setup tests run separately with Python's standard-library `unittest` runner. Each test uses a temporary repository and home directory. No Pi installation or Node.js runtime is needed. The shell-selection test also needs Zsh:
+
+```sh
+python3 -m unittest discover -s ai/pi/tests -p 'test_*.py' -v
+```

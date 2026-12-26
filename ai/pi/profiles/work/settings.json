@@ -1,0 +1,19 @@
+{
+  "packages": [
+    "~/dd/datadog-pi-packages/packages/refresh-models",
+    "~/dd/datadog-pi-packages/packages/session-cost"
+  ],
+  "skills": [
+    "~/config/ai/shared/skills/ask-for-pr-review",
+    "~/config/ai/shared/skills/atlassian-cli",
+    "~/config/ai/shared/skills/datadog-glab",
+    "~/config/ai/shared/skills/feature-flag-cleanup",
+    "~/config/ai/shared/skills/jira-impl",
+    "~/config/ai/shared/skills/retriever-cli",
+    "~/config/ai/shared/skills/run-query-trino",
+    "~/config/ai/shared/skills/substrait",
+    "~/config/ai/shared/skills/trino-function-migration",
+    "~/config/ai/shared/skills/update-brag",
+    "~/config/ai/shared/skills/workspaces-xdg-open"
+  ]
+}

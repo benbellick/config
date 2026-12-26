@@ -6,8 +6,6 @@
   "packages": [
     "npm:pi-web-access@0.10.7",
     "npm:pi-btw@0.4.0",
-    "../../../dd/datadog-pi-packages/packages/refresh-models",
-    "../../../dd/datadog-pi-packages/packages/session-cost",
     "npm:pi-markdown-preview",
     "npm:pi-subagents",
     "npm:pi-blackhole"
@@ -19,5 +17,13 @@
   "hideThinkingBlock": true,
   "terminal": {
     "hyperlinks": true
-  }
+  },
+  "skills": [
+    "~/config/ai/shared/skills/create-oss-issue",
+    "~/config/ai/shared/skills/draft-pr",
+    "~/config/ai/shared/skills/review-pr-subagent"
+  ],
+  "prompts": [
+    "prompts"
+  ]
 }
