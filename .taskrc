@@ -34,5 +34,7 @@ uda.jira.type=string
 uda.jira.label=Jira
 uda.session.type=string
 uda.session.label=Agent session
+uda.prs.type=string
+uda.prs.label=PRs
 uda.notes.type=string
 uda.notes.label=Notes

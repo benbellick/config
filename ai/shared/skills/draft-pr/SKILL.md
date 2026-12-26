@@ -18,7 +18,7 @@ Opens a draft pull request on GitHub using the `gh` CLI. Ensures the PR title fo
    - If no matching issue is found, inform the user and proceed without an issue reference.
 4. **Draft the PR title**: Use semantic commit format matching the project's conventions (see Style section below). If the associated issue is a Jira issue, prefix the title with the issue key like `[QSEM-123] fix: handle invalid input`.
 5. **Draft the PR body**: Keep it concise and focus on why the change is needed (see Style section below). Include `Closes #<number>` if there is an associated GitHub issue.
-6. **Create the PR**: Run `gh pr create --draft` with the title and body.
+6. **Create the PR**: Run `gh pr create --draft --body-file -` (using real newlines, never literal `\n` escape sequences in `--body`). When including a Retriever SQL reproduction, generate a clickable Pup URL with `retriever-cli link` instead of pasting raw `retriever-cli` commands.
 7. **Return the PR URL** to the user.
 
 ## PR Style
@@ -45,6 +45,8 @@ Do not add a Jira prefix for GitHub issues.
 Write prose, not templates. Do NOT use section headers like `## Summary`, `## Test plan`, or `## Changes`. Do NOT use bullet lists unless they genuinely add clarity. Do NOT use em dashes.
 
 Assume reviewers know the repository well, but do not know the specific issue or failure mode this branch addresses. The body should primarily explain why the change is needed: what problem was encountered, what made the old behavior insufficient or incorrect, and what outcome the PR is intended to produce.
+
+When the investigation includes concrete evidence such as APM traces, On-Call pages, monitors, notebooks, dashboards, or Slack threads, include inline links to those artifacts in the PR body so reviewers can verify the failure mode directly.
 
 Only describe what changed when it helps explain the why. Mention implementation details if they are surprising, non-obvious, or important for reviewers to evaluate the approach. Avoid restating the diff or listing routine code changes.
 

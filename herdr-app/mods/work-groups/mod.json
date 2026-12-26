@@ -1,0 +1,15 @@
+{
+  "place": "none",
+  "title": "Work groups preview",
+  "palette": [
+    {
+      "title": "Try work groups preview",
+      "command": "layout.switch",
+      "args": { "name": "work-groups-preview" },
+      "words": "agents unread machines projects"
+    },
+    { "title": "Mark focused session unread", "command": "work-groups.mark-unread", "words": "preview attention" },
+    { "title": "Mark focused session read", "command": "work-groups.mark-read", "words": "preview attention" },
+    { "title": "New work group", "command": "work-groups.new-group", "words": "preview project" }
+  ]
+}

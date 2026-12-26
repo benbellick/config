@@ -1,6 +1,6 @@
 ---
 name: jira-impl
-description: "Start implementation work from a Jira ticket: query Jira with acli, verify ownership, move the issue to In Progress, ensure it is in the current sprint, ask clarifying questions, branch from latest main via git dd sync unless told otherwise, implement, and ask for user approval before PR creation."
+description: "Start implementation work from a Jira ticket: query Jira with acli, verify ownership, move the issue to In Progress, ensure it is in the current sprint, ask clarifying questions, acquire a task worktree from latest main unless told otherwise, implement, and ask for user approval before PR creation."
 ---
 
 # Jira Implementation
@@ -38,14 +38,13 @@ Use this skill when the user asks to implement a Jira ticket, especially with `/
    - Ask clarifying questions when necessary to understand the best implementation path or when extra context from the user could materially change the approach.
    - If no clarification is needed, say so briefly and proceed.
 
-6. Create the implementation branch.
-   - Unless the user explicitly told you to use another base branch or stay on the current branch, start a new PR branch from latest `main`.
-   - Before switching branches, check `git status`.
-   - If there are uncommitted user changes, stop and ask how to handle them.
-   - Run the equivalent of:
-     - `git checkout main`
-     - `git dd sync`
-     - `git checkout -b <jira-key>-<short-description>`
+6. Acquire the implementation worktree and branch.
+   - Load the `worktree-pool` skill and follow its acquisition and ownership checks.
+   - Unless the user explicitly told you to use another base branch or stay on the current branch, start a new PR branch from latest `main` in a task worktree.
+   - With a verified `origin` remote, run `git fetch origin main`, then `git dd worktree-pool use --force -b <jira-key>-<short-description> origin/main`.
+   - Use the returned worktree path for implementation and validation. Keep the entry checkout's branch and files unchanged.
+   - Leave unrelated user changes untouched. If the task needs those changes, ask how to handle them.
+   - Resume the task's existing worktree for follow-ups.
    - Use a concise lowercase branch name, for example `qsem-123-handle-invalid-input`.
 
 7. Implement the ticket.

@@ -121,9 +121,12 @@ export default function savedLinks(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "saved_links",
 		label: "Saved links",
-		description: "Manage named HTTP(S) URL bookmarks on the current session branch. Save only when the user asks. Actions: save (name, url), list, get (name), remove (name). Names are case-insensitive; saving an existing name updates its URL. Links persist across reload, resume, and compaction. Saving never fetches or opens the URL.",
+		description: "Manage named HTTP(S) URL bookmarks on the current session branch. Save only when the user asks, including the standing request to maintain relevant PR links in Herdr. Actions: save (name, url), list, get (name), remove (name). Names are case-insensitive; saving an existing name updates its URL. Links persist across reload, resume, and compaction. Saving never fetches or opens the URL.",
 		promptSnippet: "Save, list, retrieve, or remove named URL bookmarks attached to this session.",
-		promptGuidelines: ["When the user refers to a saved link by name, retrieve it with saved_links before using its URL."],
+		promptGuidelines: [
+			"When the user refers to a saved link by name, retrieve it with saved_links before using its URL.",
+			...(process.env.HC_TERMINAL_ID ? ["Use saved_links to maintain relevant GitHub PR links for this Herdr conversation as part of your work. Save each PR the user asks you to review, investigate, create, or modify, even when you make no code changes. A PR review request is enough; do not wait for a separate request to save its link. Resolve short PR references to their verified full URL, then save with a name such as PR: owner/repo#123. Do not ask the user to enter PR links in Herdr. Remove a PR bookmark only when it was linked in error or the user asks; keep merged and closed PRs as session history."] : []),
+		],
 		parameters: Type.Object({
 			action: Type.Union([Type.Literal("save"), Type.Literal("list"), Type.Literal("get"), Type.Literal("remove")]),
 			name: Type.Optional(Type.String({ description: "Bookmark name, e.g. design doc" })),

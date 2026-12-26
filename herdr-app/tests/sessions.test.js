@@ -134,17 +134,31 @@ test("Pi lifecycle labels follow session switches, renames, and shutdown; other 
     herdrSessionLink({ on: (event, handler) => handlers.set(event, handler), exec: async (...args) => { calls.push(args); return { code: 0 }; } });
     let id = "first-session";
     let name = "First session";
+    let branch = [];
     const ctx = { mode: "tui", cwd: "/project", sessionManager: {
-      getSessionFile: () => `/project/${id}.jsonl`, getSessionId: () => id, getSessionName: () => name,
+      getSessionFile: () => `/project/${id}.jsonl`, getSessionId: () => id, getSessionName: () => name, getBranch: () => branch,
     } };
     const lastLabel = () => JSON.parse(calls.at(-1)[1][2].slice(sessionLabel.length + 1));
     await handlers.get("session_start")({}, ctx);
     assert.equal(lastLabel().session.id, "first-session");
+    assert.deepEqual(lastLabel().prs, []);
+    branch = [{ type: "custom", customType: "ben.saved-links", data: { links: [{ name: "PR: owner/repo#123", url: "https://github.com/owner/repo/pull/123" }] } }];
+    await handlers.get("tool_result")({ toolName: "saved_links" }, ctx);
+    assert.equal(lastLabel().prs[0].url, "https://github.com/owner/repo/pull/123");
+    const savedBranch = branch;
+    branch = [...branch, { type: "custom", customType: "ben.saved-links", data: { links: [] } }];
+    await handlers.get("session_tree")({}, ctx);
+    assert.deepEqual(lastLabel().prs, []);
+    branch = savedBranch;
+    await handlers.get("agent_end")({}, ctx);
+    assert.equal(lastLabel().prs.length, 1);
     await handlers.get("session_shutdown")({}, ctx);
     assert.equal(calls.at(-1)[1][2], `${sessionLabel}=`);
     id = "second-session";
+    branch = [];
     await handlers.get("session_start")({}, ctx);
     assert.equal(lastLabel().session.id, id);
+    assert.deepEqual(lastLabel().prs, []);
     name = "Renamed session";
     await handlers.get("session_info_changed")({}, ctx);
     assert.equal(lastLabel().session.name, name);

@@ -35,7 +35,7 @@ jobs:
       - name: Install test tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends taskwarrior zsh
+          sudo apt-get install --yes --no-install-recommends taskwarrior direnv zsh
       - name: Test Pi setup
         run: python3 -m unittest discover -s ai/pi/tests -p 'test_*.py' -v
       - name: Test Pi extensions
