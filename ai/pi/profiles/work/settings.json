@@ -14,6 +14,7 @@
     "~/config/ai/shared/skills/substrait",
     "~/config/ai/shared/skills/trino-function-migration",
     "~/config/ai/shared/skills/update-brag",
-    "~/config/ai/shared/skills/workspaces-xdg-open"
+    "~/config/ai/shared/skills/workspaces-xdg-open",
+    "~/config/ai/shared/skills/worktree-pool"
   ]
 }

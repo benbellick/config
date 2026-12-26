@@ -54,6 +54,8 @@ The base MCP list is empty. The eight current servers, including Gmail, Google W
 
 Work adds SQL/Substrait and other work skills, plus the two local Datadog packages. Skills use Pi's normal `skills` setting; an entry such as `"-~/config/ai/shared/skills/draft-pr"` excludes a base skill.
 
+Work also adds the `worktree-pool` skill and its workflow instructions through `profiles/work/APPEND_SYSTEM.md`. The base uses ordinary Git guidance. Pi's project-level `.pi/APPEND_SYSTEM.md`, when present and trusted, takes precedence over the agent-directory append file.
+
 Work inherits Blackhole's base settings. Model overrides belong in `profiles/work/pi-blackhole/pi-blackhole-config.json`, for example:
 
 ```json
@@ -109,7 +111,7 @@ node --test ai/pi/tests/*.test.mjs
 
 Run from the config repository root. Extension tests use the installed Pi package and isolated session histories. Direnv tests use temporary projects and a separate approval store; install `direnv` to run them. They do not run a model or modify your saved conversations.
 
-Setup tests run separately with Python's standard-library `unittest` runner. Each test uses a temporary repository and home directory. No Pi installation or Node.js runtime is needed. The shell-selection test also needs Zsh:
+Setup tests run separately with Python's standard-library `unittest` runner. Tests use small example inputs and temporary Git repositories, plus one Python CLI smoke test. They do not load your real Pi configuration or require Pi, Node.js, or Zsh:
 
 ```sh
 python3 -m unittest discover -s ai/pi/tests -p 'test_*.py' -v
