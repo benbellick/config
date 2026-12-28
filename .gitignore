@@ -9,8 +9,11 @@ ai/pi/.setup-profile
 ai/pi/.generated/
 
 # Pi local/private state
+ai/pi/*.lock
+ai/pi/*.log
 ai/pi/auth.json
 ai/pi/cache/
+ai/pi/crashes.json
 ai/pi/extensions/node_modules/
 ai/pi/mcp-auth.json
 ai/pi/mcp-cache.json
@@ -21,7 +24,9 @@ ai/pi/mcp-oauth-backups/
 ai/pi/missions/
 ai/pi/models-store.json
 ai/pi/models.json
+ai/pi/models.json.bak-*
 ai/pi/npm/
+ai/pi/refresh-models-version.json
 ai/pi/run-history.jsonl
 ai/pi/sessions/
 ai/pi/trust.json
@@ -31,12 +36,15 @@ ai/pi/pi-blackhole/*
 !ai/pi/pi-blackhole/pi-blackhole-config.json
 
 # Claude local state
+ai/claude/.last-cleanup
+ai/claude/.last-update-result.json
 ai/claude/file-history/
 ai/claude/session-env/
 ai/claude/mcp-needs-auth-cache.json
 ai/claude/paste-cache/
 ai/claude/plans/
 ai/claude/policy-limits.json
+ai/claude/state/
 ai/claude/tasks/
 ai/claude/telemetry/
 ai/claude/usage-data/
