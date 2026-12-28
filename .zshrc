@@ -46,11 +46,3 @@ alias p='pi'
 # AI tool config directories
 export OPENCODE_CONFIG_DIR="$HOME/config/ai/opencode"
 export CLAUDE_CONFIG_DIR="$HOME/config/ai/claude"
-export PI_CODING_AGENT_DIR="$HOME/config/ai/pi"
-if [[ -f "$PI_CODING_AGENT_DIR/.setup-profile" ]]; then
-    pi_profile="$(<"$PI_CODING_AGENT_DIR/.setup-profile")"
-    if [[ -n "$pi_profile" && "$pi_profile" != "none" ]]; then
-        export PI_CODING_AGENT_DIR="$PI_CODING_AGENT_DIR/.generated/$pi_profile"
-    fi
-    unset pi_profile
-fi
