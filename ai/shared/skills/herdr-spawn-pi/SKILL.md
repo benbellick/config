@@ -46,7 +46,7 @@ Follow these rules for every spawned session:
 - Set `--cwd` to the main repository path (for example `/home/bits/dd/dd-source` or `/home/bits/dd/logs-backend`). Herdr.app groups sidebar entries by `folder` and terminal `cwd`, and Pi stores session history by its startup directory.
 - When a task uses an isolated worktree, tell the spawned Pi session the exact worktree path in its prompt and instruct it to keep the main repository checkout untouched.
 - Give every session a clear, self-contained prompt that includes the PR or task context, relevant prior findings, whether to stay read-only until the user joins, and instructions not to spawn further subagents unless requested.
-- Pass `PATH` and `PI_CODING_AGENT_DIR` through to `pi` (the helper script does this automatically) so the spawned Pi process finds `node`, models, and auth.
+- Pass `PATH` through to `pi` (the helper script does this automatically) so the spawned Pi process finds `node`. Pi loads models and auth through the standard `~/.pi/agent` path configured by setup.
 - `spawn_space.py` defaults to `--model gemini-4-neon` (override with `--model <pattern>`).
 - Start terminals with `--bg --outlive-parent --no-notify --no-parent` (the helper script sets these) so they stay alive for the user and do not spam parent notes.
 

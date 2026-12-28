@@ -1,4 +1,4 @@
-"""Use the base Pi directory directly, or overlay a directory from profiles/."""
+"""Link ~/.pi/agent to the base Pi directory or a generated profile."""
 
 import argparse
 import json
@@ -109,9 +109,23 @@ def main() -> None:
 
     if profile != "none":
         generate_profile(profile)
-    PROFILE_FILE.write_text(f"{profile}\n", encoding="utf-8")
     directory = AGENT if profile == "none" else AGENT / ".generated" / profile
-    print(f"Pi directory: {directory}. Reload your shell before starting Pi.")
+    link_agent_directory(directory)
+    PROFILE_FILE.write_text(f"{profile}\n", encoding="utf-8")
+    print(f"Pi directory: {Path.home() / '.pi/agent'} -> {directory}. Restart Pi to use it.")
+
+
+def link_agent_directory(directory: Path) -> None:
+    """Update Pi's standard path while preserving existing non-symlink data."""
+    target = Path.home() / ".pi/agent"
+    if target.exists() and not target.is_symlink():
+        raise FileExistsError(f"{target} already exists. Move it aside to preserve its data, then rerun setup.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        if target.resolve() == directory.resolve():
+            return
+        target.unlink()
+    target.symlink_to(directory, target_is_directory=True)
 
 
 if __name__ == "__main__":

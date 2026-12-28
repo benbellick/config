@@ -137,8 +137,6 @@ def main() -> int:
 
     folder = args.folder or args.cwd
     env_args = ["env", f"PATH={os.environ['PATH']}"]
-    if os.environ.get("PI_CODING_AGENT_DIR"):
-        env_args.append(f"PI_CODING_AGENT_DIR={os.environ['PI_CODING_AGENT_DIR']}")
 
     run_cmd = [
         "hc", "run", "--json", "--bg", "--outlive-parent", "--no-notify", "--no-parent",

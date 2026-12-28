@@ -12,15 +12,16 @@ git clone git@github.com:benbellick/config.git ~/config
 ```
 
 The setup script links the tracked application configuration into the locations
-expected by macOS and Linux. Existing dotfile destinations are left untouched, so
-managed workspace configuration is not overwritten.
+expected by macOS and Linux. Existing dotfile destinations are left untouched;
+Pi setup updates its symlink and asks you to move aside an existing directory.
 
 Setup uses Python 3.9 or newer and Git to select the Pi configuration for this
-machine. Without a profile, Pi uses `ai/pi/` directly. Profiles are directories
+machine. Without a profile, setup links `~/.pi/agent` to `ai/pi/`. Profiles are directories
 under `ai/pi/profiles/`. Use `./setup.sh --profile=work` to generate the merged
 files under `ai/pi/.generated/work/`, or `./setup.sh --profile=none` to return to
-the base directory. Later runs without an option reuse the saved selection.
-Reload your shell before starting Pi. See [Pi configuration](ai/pi/README.md)
+the base directory. Setup points `~/.pi/agent` at the selected directory.
+Later runs without an option reuse the saved selection. Restart Pi after setup.
+See [Pi configuration](ai/pi/README.md)
 for the source files and merge rules.
 
 ## Tests

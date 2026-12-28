@@ -4,6 +4,7 @@ from contextlib import redirect_stderr
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,7 +45,13 @@ class ProfileTests(unittest.TestCase):
         """Use an empty Git repository; each test supplies its own config files."""
         directory = tempfile.TemporaryDirectory(prefix="pi-profile-")
         self.addCleanup(directory.cleanup)
-        self.agent = Path(directory.name)
+        home = tempfile.TemporaryDirectory(prefix="pi-home-")
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name).resolve()
+        environment = patch.dict(os.environ, {"HOME": str(self.home)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.agent = Path(directory.name).resolve()
         self.profile = self.agent / "profiles/lab"
         self.output = self.agent / ".generated/lab"
         subprocess.run(["git", "init", "--quiet", str(self.agent)], check=True)
@@ -190,6 +197,52 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.agent / ".setup-profile").read_text(), "lab\n")
         self.assertEqual(json.loads((self.output / "config.json").read_text()), {"enabled": True})
+        self.assertEqual((self.home / ".pi/agent").resolve(), self.output)
+
+        credentials = self.write(".generated/lab/auth.json", '{"token": "test-secret"}')
+        result = subprocess.run(
+            [sys.executable, str(script), "--profile=none"],
+            capture_output=True, text=True, timeout=10,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.home / ".pi/agent").resolve(), self.agent)
+        self.assertEqual((self.agent / ".setup-profile").read_text(), "none\n")
+        self.assertEqual(json.loads(credentials.read_text()), {"token": "test-secret"})
+
+    def test_link_preserves_existing_directory_and_saved_selection(self):
+        target = self.home / ".pi/agent"
+        target.mkdir(parents=True)
+        credentials = target / "auth.json"
+        credentials.write_text('{"token": "test-secret"}')
+        self.profile.mkdir(parents=True)
+        self.write(".setup-profile", "lab\n")
+
+        with patch.object(sys, "argv", ["setup.py", "--profile=none"]):
+            with self.assertRaisesRegex(FileExistsError, "Move it aside"):
+                pi_setup.main()
+
+        self.assertFalse(target.is_symlink())
+        self.assertEqual(json.loads(credentials.read_text()), {"token": "test-secret"})
+        self.assertEqual((self.agent / ".setup-profile").read_text(), "lab\n")
+
+    def test_link_replaces_broken_symlink(self):
+        target = self.home / ".pi/agent"
+        target.parent.mkdir(parents=True)
+        target.symlink_to(self.home / "missing")
+
+        pi_setup.link_agent_directory(self.agent)
+
+        self.assertEqual(target.resolve(), self.agent)
+
+    def test_repeated_setup_keeps_existing_link(self):
+        pi_setup.link_agent_directory(self.agent)
+        target = self.home / ".pi/agent"
+        original_inode = target.lstat().st_ino
+
+        pi_setup.link_agent_directory(self.agent)
+
+        self.assertEqual(target.lstat().st_ino, original_inode)
 
 
 if __name__ == "__main__":

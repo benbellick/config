@@ -1,6 +1,6 @@
 # Pi configuration
 
-Without a profile, Pi uses `~/config/ai/pi` directly. A named profile uses `~/config/ai/pi/.generated/<name>`.
+Pi uses its standard `~/.pi/agent` path. Setup symlinks it to `~/config/ai/pi` for the base configuration or `~/config/ai/pi/.generated/<name>` for a named profile.
 
 ## Machine configuration
 
@@ -9,7 +9,7 @@ Run setup from the repository root with Python 3.9 or newer and Git installed:
 ```sh
 ./setup.sh                 # Reuse the saved selection; first run uses the base directory
 ./setup.sh --profile=work  # Generate and select a profile
-./setup.sh --profile=none  # Return to the base directory; generate nothing
+./setup.sh --profile=none  # Link the base directory; generate nothing
 ```
 
 Setup discovers profiles from the directories under `ai/pi/profiles/`. Add a directory to add a profile. Its files override base files at the same relative paths:
@@ -25,7 +25,9 @@ ai/pi/
 
 New files and nested directories work the same way. A profile file without a matching base file is included as-is. No Python changes are needed.
 
-Setup remembers the selection in the ignored `ai/pi/.setup-profile` file. Reload your shell with `source ~/.zshrc` before starting Pi. The shell sets `PI_CODING_AGENT_DIR` to the selected directory. Hosts that do not load this shell configuration must set that variable themselves.
+Setup remembers the selection in the ignored `ai/pi/.setup-profile` file and updates the `~/.pi/agent` symlink. Restart Pi after switching profiles. Shells, extensions, and other tools use the same standard path.
+
+When migrating from the environment override, run `unset PI_CODING_AGENT_DIR` in existing shells before starting Pi. New shells no longer set it. Setup refuses to replace an existing file or real directory at `~/.pi/agent`. Move that path aside first to preserve any credentials, sessions, or other local state, then rerun setup.
 
 ## Overlay rules
 
