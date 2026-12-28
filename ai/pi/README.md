@@ -27,8 +27,6 @@ New files and nested directories work the same way. A profile file without a mat
 
 Setup remembers the selection in the ignored `ai/pi/.setup-profile` file and updates the `~/.pi/agent` symlink. Restart Pi after switching profiles. Shells, extensions, and other tools use the same standard path.
 
-When migrating from the environment override, run `unset PI_CODING_AGENT_DIR` in existing shells before starting Pi. New shells no longer set it. Setup refuses to replace an existing file or real directory at `~/.pi/agent`. Move that path aside first to preserve any credentials, sessions, or other local state, then rerun setup.
-
 ## Overlay rules
 
 - JSON objects merge recursively.
