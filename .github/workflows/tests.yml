@@ -32,10 +32,12 @@ jobs:
         run: npm install --global @earendil-works/pi-coding-agent@1.7.0
       - name: Install extension dependencies
         run: npm ci --prefix ai/pi/extensions
-      - name: Install Taskwarrior and direnv
+      - name: Install test tools
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends taskwarrior direnv
+      - name: Test Pi setup
+        run: python3 -m unittest discover -s ai/pi/tests -p 'test_*.py' -v
       - name: Test Pi extensions
         run: node --test ai/pi/tests/*.test.mjs
       - name: Test Herdr integration

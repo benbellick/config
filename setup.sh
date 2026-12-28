@@ -4,6 +4,19 @@ set -euo pipefail
 
 config_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
+if [[ $# -eq 1 && "$1" == "--help" ]]; then
+  printf 'Usage: %s [--profile=NAME|--profile=none]\n' "$0"
+  printf 'Without an option, reuse the saved profile or use base defaults.\n'
+  exit 0
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+  printf 'Setup requires Python 3.9 or newer. Install Python and rerun setup.\n' >&2
+  exit 1
+fi
+
+python3 "$config_dir/ai/pi/setup.py" "$@"
+
 link_config() {
   local source=$1
   local target=$2

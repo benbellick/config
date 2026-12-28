@@ -1,6 +1,13 @@
 # macOS metadata
 .DS_Store
 
+# Python bytecode
+__pycache__/
+
+# Pi profile selection and generated configuration
+ai/pi/.setup-profile
+ai/pi/.generated/
+
 # Pi local/private state
 ai/pi/auth.json
 ai/pi/cache/
@@ -19,6 +26,7 @@ ai/pi/run-history.jsonl
 ai/pi/sessions/
 ai/pi/trust.json
 ai/pi/bin/
+ai/pi/pi-subagents/
 ai/pi/pi-blackhole/*
 !ai/pi/pi-blackhole/pi-blackhole-config.json
 

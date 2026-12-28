@@ -12,16 +12,25 @@ git clone git@github.com:benbellick/config.git ~/config
 ```
 
 The setup script links the tracked application configuration into the locations
-expected by macOS and Linux. Existing files and symlinks are left untouched, so
+expected by macOS and Linux. Existing dotfile destinations are left untouched, so
 managed workspace configuration is not overwritten.
+
+Setup uses Python 3.9 or newer and Git to select the Pi configuration for this
+machine. Without a profile, Pi uses `ai/pi/` directly. Profiles are directories
+under `ai/pi/profiles/`. Use `./setup.sh --profile=work` to generate the merged
+files under `ai/pi/.generated/work/`, or `./setup.sh --profile=none` to return to
+the base directory. Later runs without an option reuse the saved selection.
+Reload your shell before starting Pi. See [Pi configuration](ai/pi/README.md)
+for the source files and merge rules.
 
 ## Tests
 
-GitHub Actions runs the Pi extension and Herdr integration tests on pull requests and pushes to `main`. CI uses Node 24, Pi 1.7.0, and Taskwarrior. Update the pinned Pi version in `.github/workflows/tests.yml` when upgrading the runtime these extensions target.
+GitHub Actions runs the Pi setup, Pi extension, and Herdr integration tests on pull requests and pushes to `main`. Setup tests use Python's standard library. Extension and Herdr tests use Node 24, Pi 1.7.0, and Taskwarrior. Update the pinned Pi version in `.github/workflows/tests.yml` when upgrading the runtime these extensions target.
 
 To run the checks locally with that Pi version and Taskwarrior installed:
 
 ```sh
+python3 -m unittest discover -s ai/pi/tests -p 'test_*.py' -v
 npm ci --prefix ai/pi/extensions
 node --test ai/pi/tests/*.test.mjs
 npm test --prefix herdr-app
